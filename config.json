@@ -77,6 +77,195 @@
   "reassigned": "People reassigned",
   "unchanged": "Unchanged regions"
  },
+ "inputs": {
+  "web_map": "cb26b1665c264b1c89f15ff9725d7248",
+  "layer": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/country_inputs/FeatureServer/0",
+  "title": "Effect of each input: 2017 to 2024 regions",
+  "steps": [
+   {
+    "key": "s0",
+    "name": "2017 regions",
+    "short": "2017 regions"
+   },
+   {
+    "key": "s1",
+    "name": "Regions, no-data pixels skipped",
+    "short": "No-data pixels skipped"
+   },
+   {
+    "key": "s2",
+    "name": "Regions, GADM 4.1 only",
+    "short": "GADM 4.1 only"
+   },
+   {
+    "key": "s3",
+    "name": "Regions, GADM 4.1 + LandScan 2024",
+    "short": "GADM 4.1 + LandScan 2024"
+   },
+   {
+    "key": "s4",
+    "name": "Regions, GADM 4.1 + WorldClim 2.1",
+    "short": "GADM 4.1 + WorldClim 2.1"
+   },
+   {
+    "key": "s5",
+    "name": "2024 regions",
+    "short": "2024 regions"
+   }
+  ],
+  "changes": {
+   "nodata": {
+    "label": "No-data rule",
+    "color": "#e78ac3",
+    "pairs": [
+     [
+      "s0",
+      "s1"
+     ]
+    ]
+   },
+   "bound": {
+    "label": "Boundaries",
+    "color": "#66c2a5",
+    "pairs": [
+     [
+      "s1",
+      "s2"
+     ]
+    ]
+   },
+   "pop": {
+    "label": "Population",
+    "color": "#fc8d62",
+    "pairs": [
+     [
+      "s2",
+      "s3"
+     ],
+     [
+      "s4",
+      "s5"
+     ]
+    ]
+   },
+   "clim": {
+    "label": "Climate",
+    "color": "#8da0cb",
+    "pairs": [
+     [
+      "s2",
+      "s4"
+     ],
+     [
+      "s3",
+      "s5"
+     ]
+    ]
+   }
+  },
+  "paths": [
+   {
+    "label": "Population first",
+    "pairs": [
+     [
+      "s0",
+      "s1",
+      "nodata"
+     ],
+     [
+      "s1",
+      "s2",
+      "bound"
+     ],
+     [
+      "s2",
+      "s3",
+      "pop"
+     ],
+     [
+      "s3",
+      "s5",
+      "clim"
+     ]
+    ]
+   },
+   {
+    "label": "Climate first",
+    "pairs": [
+     [
+      "s0",
+      "s1",
+      "nodata"
+     ],
+     [
+      "s1",
+      "s2",
+      "bound"
+     ],
+     [
+      "s2",
+      "s4",
+      "clim"
+     ],
+     [
+      "s4",
+      "s5",
+      "pop"
+     ]
+    ]
+   }
+  ],
+  "world": {
+   "s0": {
+    "regions": 24378,
+    "reassigned": 0.0,
+    "gini": 0.663
+   },
+   "s1": {
+    "regions": 24377,
+    "reassigned": 301285759.0,
+    "gini": 0.663
+   },
+   "s2": {
+    "regions": 25079,
+    "reassigned": 2366939887.0,
+    "gini": 0.661
+   },
+   "s3": {
+    "regions": 25097,
+    "reassigned": 2994325418.0,
+    "gini": 0.644
+   },
+   "s4": {
+    "regions": 24905,
+    "reassigned": 2581034158.0,
+    "gini": 0.661
+   },
+   "s5": {
+    "regions": 24966,
+    "reassigned": 3052026027.0,
+    "gini": 0.643
+   },
+   "total": 3052026027.0,
+   "lead": "bound",
+   "effects": {
+    "nodata": 301285759,
+    "bound": 2065654128,
+    "pop": 549188700,
+    "clim": 135897440
+   },
+   "shares": {
+    "nodata": 9.9,
+    "bound": 67.7,
+    "pop": 18.0,
+    "clim": 4.5
+   }
+  },
+  "lead_label": "Input with the largest effect",
+  "no_lead": "No people reassigned",
+  "missing": "#d9d9d9",
+  "definition": "Effect of an input: the change in people reassigned from the 2017 regions when that input alone changes. Population and climate: mean of the two orders. A negative value: the change lowers the count."
+ },
  "about": [
   "2017 regions: CIL impact regions 2017 (GADM 2.0, LandScan 2011, WorldClim 1.4). 2024 regions: CIL impact regions 2024 (GADM 4.1, LandScan 2024, WorldClim 2.1).",
   "A person counts as reassigned unless the 2024 region is the same as a 2017 region and the person lies inside that 2017 region."

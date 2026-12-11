@@ -56,6 +56,15 @@
   g.pick.selected rect.bar { stroke: var(--ink); stroke-width: 2.5; }
   g.pick.dimmed rect.bar { fill-opacity: 0.4; }
   .key { display: flex; gap: 14px; justify-content: center; font-size: 12px; margin-top: 4px; }
+  .key.left { justify-content: flex-start; flex-wrap: wrap; gap: 2px 12px; }
+  /* The table of the steps, beside the bars of the effects */
+  .split { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  table.steps { border-collapse: collapse; width: 100%; font-size: 12px; }
+  table.steps th, table.steps td { padding: 1.5px 0 1.5px 8px; text-align: right; font-weight: 400; white-space: nowrap; }
+  table.steps thead th { color: var(--muted); border-bottom: 1px solid var(--line); }
+  table.steps tbody th { text-align: left; padding-left: 0; }
+  table.steps td { font-weight: 600; }
+  table.steps td.none { color: var(--muted); font-weight: 400; }
   .key i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; }
 
   /* Map */
@@ -139,6 +148,11 @@
       <div id="legend"></div>
       <div id="chip"><span id="chip-text"></span><button class="clear" id="clear-region" title="Clear the selected region" aria-label="Clear the selected region">&times;</button></div>
     </div>
+    <div class="panel fade" id="inputs-panel" style="flex: none;">
+      <h2>Effect of each input</h2>
+      <p class="note">Steps from the 2017 to the 2024 regions, and the share of the people reassigned due to each input. Left of 0: the input lowers the count.</p>
+      <div class="split"><table class="steps" id="steps"></table><div><svg id="effects" role="img" aria-label="Effect of each input on the people reassigned"></svg><div class="key left" id="effects-key"></div></div></div>
+    </div>
     <div class="panel about" id="about"></div>
   </section>
   <section>
@@ -154,6 +168,7 @@
 </main>
 <div id="gate"><span id="gate-text">Signing in to ArcGIS Online</span><button id="sign-in" type="button">Sign in to ArcGIS Online</button></div>
 <script src="https://js.arcgis.com/4.34/"></script>
+<script src="effects.js"></script>
 <script>
 // Country explorer: a country and a region can be selected from the dropdown, the lists, the bars and the map.
 // Every move of the map between places is one fly of a fixed length, drawn frame by frame here, so that it
@@ -306,6 +321,19 @@
       <strong>${one.format(row.share_pct ?? 0)}%</strong> reassigned</div></li>`).join("");
     $("countries-panel").classList.add("ready");
 
+    // The effect of each input, for the selected country or the world, in the panel under the map.
+    const inputRows = new Map(), worldInputs = window.inputSteps.worldRow(config.inputs);
+    $("effects-key").innerHTML = window.inputSteps.key(config.inputs);
+    function effectsPanel() {
+      const row = state.country ? inputRows.get(state.country) : worldInputs;
+      if (!row) return;
+      window.inputSteps.stepsTable($("steps"), config.inputs, row);
+      window.inputSteps.effectsChart($("effects"), config.inputs, row);
+      $("inputs-panel").classList.add("ready");
+    }
+    new FeatureLayer({ url: config.inputs.layer }).queryFeatures({ where: "1=1", outFields: ["*"], returnGeometry: false, num: 2000 })
+      .then(found => { found.features.forEach(feature => inputRows.set(feature.attributes.iso, feature.attributes)); effectsPanel(); });
+
     // ---------------------------------------------------------------- what is shown
     const classesTable = new FeatureLayer({ url: config.layers.classes });
     const sum = (rows, name) => rows.reduce((total, row) => total + (row[name] || 0), 0);
@@ -443,7 +471,7 @@
       const place = next ? placeOf(countries.get(next).extent, 1.25) : home;
       fly(place, `${how}: ${next ? countries.get(next).country : "All countries"}`);
       onMap(); tiles(); marks();
-      if (changed) panels();
+      if (changed) { panels(); effectsPanel(); }
       if (next) { const row = document.querySelector(`#countries li[data-iso="${CSS.escape(next)}"]`); if (row) row.scrollIntoView({ block: "nearest" }); }
     }
     async function selectRegion(row, how) {
@@ -453,7 +481,7 @@
       if (moved) state.country = iso;
       state.region = row;
       onMap(); tiles(); marks();
-      if (moved) panels();
+      if (moved) { panels(); effectsPanel(); }
       const mine = row.hierid;
       const where = `hierid = '${quote(row.hierid)}'`;
       const [found, whole] = await Promise.all([
