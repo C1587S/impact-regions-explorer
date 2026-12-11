@@ -1,0 +1,88 @@
+{
+ "portal": "https://uchicago.maps.arcgis.com",
+ "client_id": "vY2YGdTXaJg4CXmM",
+ "web_map": "bf6cd69ebfb3454989b128b941ea0ff9",
+ "layers": {
+  "country_views": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/cil_ir_country_views/FeatureServer/0",
+  "classes": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/cil_ir_population_classes/FeatureServer/0"
+ },
+ "title": "Country summary: 2017 vs 2024 regions",
+ "names": [
+  "2017 regions",
+  "2024 regions"
+ ],
+ "colors": {
+  "old": "#E69F00",
+  "new": "#0072B2",
+  "ink": "#2b2b2b",
+  "muted": "#6e6e6e",
+  "mark": "#222222"
+ },
+ "class_labels": [
+  "Under 100,000",
+  "100,000 to 250,000",
+  "250,000 to 500,000",
+  "500,000 to 1 million",
+  "1 million to 2.5 million",
+  "Over 2.5 million"
+ ],
+ "change_classes": {
+  "same": "Same as a 2017 region",
+  "split": "Part of a larger 2017 region",
+  "merged": "Several 2017 regions joined",
+  "moved": "Boundaries moved",
+  "new": "No 2017 region under it"
+ },
+ "legend": {
+  "head": "People per region (LandScan 2024)",
+  "entries": [
+   [
+    "fill",
+    "#bd0026",
+    "Over 2.5 million"
+   ],
+   [
+    "fill",
+    "#f03b20",
+    "1 million to 2.5 million"
+   ],
+   [
+    "fill",
+    "#fd8d3c",
+    "500,000 to 1 million"
+   ],
+   [
+    "fill",
+    "#feb24c",
+    "250,000 to 500,000"
+   ],
+   [
+    "fill",
+    "#fed976",
+    "100,000 to 250,000"
+   ],
+   [
+    "fill",
+    "#ffffb2",
+    "Under 100,000"
+   ],
+   [
+    "line",
+    "#8a8a86",
+    "Countries"
+   ]
+  ]
+ },
+ "about": [
+  "2017 regions: CIL impact regions 2017 (GADM 2.0, LandScan 2011, WorldClim 1.4). 2024 regions: CIL impact regions 2024 (GADM 4.1, LandScan 2024, WorldClim 2.1).",
+  "A person counts as changed unless the 2024 region is the same as a 2017 region and the person lies inside that 2017 region."
+ ],
+ "same_place": {
+  "CA-": "XCA",
+  "CL-": "XCL",
+  "KO-": "XKO",
+  "SMX": "SXM",
+  "SP-": "XSP"
+ },
+ "fly_ms": 1200
+}

@@ -1,0 +1,18 @@
+# impact-regions-explorer
+
+Page for exploring the CIL impact regions by country: the 2017 regions (GADM 2.0, LandScan 2011, WorldClim 1.4) and the 2024 regions (GADM 4.1, LandScan 2024, WorldClim 2.1).
+
+The page is written with the ArcGIS Maps SDK for JavaScript. This repository holds no data. The page reads layers in ArcGIS Online that are shared with their owner only, so it asks for a sign-in to ArcGIS Online and shows nothing without one.
+
+## Files
+
+| File | Contents |
+| --- | --- |
+| `index.html` | The page |
+| `config.json` | The items the page reads, the OAuth Client ID, and the names, colours and classes it shows |
+
+`config.json` is written by a script kept with the layers. The Client ID only names the application at sign-in. It is not a secret.
+
+## Address
+
+https://c1587s.github.io/impact-regions-explorer/

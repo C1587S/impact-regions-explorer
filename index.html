@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Country summary: 2017 vs 2024 regions</title>
+<link rel="stylesheet" href="https://js.arcgis.com/4.34/esri/themes/light/main.css">
+<style>
+  :root { --ink: #2b2b2b; --muted: #6e6e6e; --line: #e3e3e3; --paper: #ffffff; --back: #f3f3f1; --old: #E69F00; --new: #0072B2; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--back); font-size: 13px;
+         display: flex; flex-direction: column; }
+  header { background: var(--ink); color: #fff; display: flex; align-items: center; padding: 0 14px; height: 44px; flex: none; }
+  header h1 { font-size: 19px; font-weight: 500; margin: 0; flex: 1; }
+  header label { font-size: 12px; color: #d8d8d8; margin-right: 8px; }
+  header select { font: inherit; font-size: 13px; color: #fff; background: #3a3a3a; border: 1px solid #5a5a5a; border-radius: 3px;
+                  padding: 4px 6px; max-width: 240px; cursor: pointer; }
+  header select:hover { border-color: #ffffff; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 27fr 46fr 27fr; gap: 6px; padding: 6px; }
+  section { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
+  .panel { background: var(--paper); padding: 8px 10px; min-height: 0; display: flex; flex-direction: column; }
+  .panel h2 { font-size: 14px; font-weight: 600; margin: 0 0 1px 0; }
+  .note { font-size: 12px; color: var(--muted); margin: 0 0 6px 0; }
+  .fade { opacity: 0; transition: opacity 0.5s ease; }
+  .fade.ready { opacity: 1; }
+
+  /* Indicators */
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex: none; }
+  .tile { background: var(--paper); padding: 8px 6px; text-align: center; height: 128px; overflow: hidden; display: flex;
+          flex-direction: column; justify-content: space-between; }
+  .tile .top, .tile .bottom { font-size: 12px; color: var(--muted); line-height: 1.25; overflow-wrap: anywhere; }
+  .tile .value { font-size: 26px; font-weight: 600; line-height: 1.1; }
+  .tile .value.small { font-size: 14.5px; line-height: 1.2; }
+  .tile.first .value { color: var(--new); }
+
+  /* Lists: a row that can be clicked shows a hand, an outline on hover, and a dark mark when selected. */
+  ol.rows { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; }
+  ol.rows li { padding: 6px 8px; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; cursor: pointer;
+               outline: 1px solid transparent; outline-offset: -1px; line-height: 1.3; }
+  ol.rows li:hover, ol.rows li:focus-visible { background: #f6f6f4; outline-color: var(--ink); }
+  ol.rows li.selected { border-left-color: var(--ink); background: #efefec; }
+  ol.rows .small { font-size: 12px; color: var(--muted); }
+  .old { color: var(--old); font-weight: 600; }
+  .new { color: var(--new); font-weight: 600; }
+
+  /* Charts */
+  svg { display: block; width: 100%; }
+  svg text { font-family: inherit; font-size: 11px; fill: var(--ink); }
+  svg text.dim { fill: var(--muted); }
+  g.pick { cursor: pointer; outline: none; }
+  g.pick rect.hit { fill: transparent; }
+  g.pick rect.bar { stroke: transparent; stroke-width: 1.5; }
+  g.pick:hover rect.bar, g.pick:focus-visible rect.bar { stroke: var(--ink); fill-opacity: 0.82; }
+  g.pick.selected rect.bar { stroke: var(--ink); stroke-width: 2.5; }
+  g.pick.dimmed rect.bar { fill-opacity: 0.4; }
+  .key { display: flex; gap: 14px; justify-content: center; font-size: 12px; margin-top: 4px; }
+  .key i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; }
+
+  /* Map */
+  #frame { position: relative; flex: 1; min-height: 0; background: var(--paper); }
+  #map { position: absolute; inset: 0; }
+  /* The hand over what can be clicked. The map surface sets a cursor of its own, so the rule names it and its canvas. */
+  #map.hand, #map.hand .esri-view-root, #map.hand .esri-view-surface, #map.hand canvas { cursor: pointer !important; }
+  /* The map keeps a thin grey ring when it has the keyboard, in place of the blue one. */
+  #map .esri-view-surface:focus::after, #map .esri-view-surface--inset-outline:focus::after { outline: 1px solid #b9b9b4 !important; }
+  /* The popup: white at 75%, a light blur, a hairline in place of the shadow, and small. */
+  #map .esri-popup .esri-popup__main-container.esri-widget { background: rgba(255, 255, 255, 0.75) !important; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    box-shadow: 0 0 0 1px rgba(34, 34, 34, 0.18) !important; width: 290px !important; max-width: 290px !important; max-height: 52% !important; font-size: 12px; }
+  #map .esri-popup, #map .esri-popup__main-container {
+    --calcite-color-foreground-1: transparent; --calcite-color-foreground-2: rgba(255, 255, 255, 0.35); --calcite-color-background: transparent;
+    --calcite-panel-background-color: transparent; --calcite-flow-item-background-color: transparent; --calcite-panel-header-background-color: transparent;
+    --calcite-action-background-color: transparent; --calcite-font-size--1: 12px; --calcite-font-size-0: 13px; }
+  #map .esri-popup__pointer-direction, #map .esri-popup__pointer { display: none; }
+  #map .esri-features, #map .esri-feature, #map .esri-features__container { background: transparent !important; }
+  #progress { position: absolute; top: 0; left: 0; right: 0; height: 2px; overflow: hidden; opacity: 0; transition: opacity 0.4s ease;
+              pointer-events: none; z-index: 2; }
+  #progress::before { content: ""; position: absolute; top: 0; bottom: 0; width: 30%; background: #8a8a86;
+                      animation: slide 1.3s ease-in-out infinite; }
+  @keyframes slide { from { left: -30%; } to { left: 100%; } }
+  #loading { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); font-size: 11.5px; color: var(--muted); opacity: 0;
+             transition: opacity 0.4s ease; pointer-events: none; z-index: 2; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+  .busy #progress, .busy #loading { opacity: 1; }
+  #legend { position: absolute; left: 12px; bottom: 34px; font-size: 12px; line-height: 1.5; pointer-events: none; z-index: 1;
+            text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 4px #fff, 0 0 6px #fff; }
+  #legend .head { color: var(--muted); }
+  #legend i { display: inline-block; width: 13px; height: 10px; margin-right: 7px; border: 1px solid #b9b9b4; vertical-align: -1px; }
+  #legend i.line { height: 0; border: 0; border-top: 2px solid; vertical-align: 3px; }
+  #chip { position: absolute; top: 10px; right: 10px; z-index: 2; background: var(--paper); border: 1px solid var(--ink); border-radius: 3px;
+          padding: 3px 4px 3px 9px; font-size: 12.5px; display: none; align-items: center; gap: 6px; }
+  #chip.on { display: flex; }
+  button.clear { font: inherit; font-size: 15px; line-height: 1; border: 0; background: transparent; color: var(--ink); cursor: pointer;
+                 padding: 2px 6px; border-radius: 3px; }
+  button.clear:hover, button.clear:focus-visible { background: #e6e6e3; outline: 1px solid var(--ink); }
+  header button.clear { color: #fff; margin-left: 4px; visibility: hidden; }
+  header button.clear.on { visibility: visible; }
+  header button.clear:hover { background: #4a4a4a; outline-color: #fff; }
+  .about { flex: none; font-size: 12px; color: var(--muted); line-height: 1.35; }
+  .about p { margin: 0 0 3px 0; }
+  #gate { position: fixed; inset: 0; background: var(--back); display: none; align-items: center; justify-content: center; z-index: 10;
+          font-size: 14px; color: var(--muted); }
+  #gate.on { display: flex; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Country summary: 2017 vs 2024 regions</h1>
+  <label for="country">Country</label>
+  <select id="country"><option value="">All countries</option></select>
+  <button class="clear" id="clear-country" title="Clear the country" aria-label="Clear the country">&times;</button>
+</header>
+<main>
+  <section>
+    <div class="tiles fade" id="tiles">
+      <div class="tile first"><div class="top" id="t1-top"></div><div class="value" id="t1-value"></div><div class="bottom" id="t1-bottom"></div></div>
+      <div class="tile"><div class="top" id="t2-top"></div><div class="value" id="t2-value"></div><div class="bottom" id="t2-bottom"></div></div>
+      <div class="tile"><div class="top" id="t3-top"></div><div class="value" id="t3-value"></div><div class="bottom" id="t3-bottom"></div></div>
+    </div>
+    <div class="panel fade" id="countries-panel" style="flex: 1.1;">
+      <h2>Countries</h2><p class="note">Ordered by people who changed region.</p>
+      <ol class="rows" id="countries"></ol>
+    </div>
+    <div class="panel fade" id="classes-panel" style="flex: 1;">
+      <h2>Regions by people per region</h2><p class="note">Number of regions per class.</p>
+      <svg id="classes" role="img" aria-label="Regions per class of people per region, 2017 and 2024 regions"></svg>
+      <div class="key"><span><i style="background: var(--old);"></i><span id="key-old"></span></span><span><i style="background: var(--new);"></i><span id="key-new"></span></span></div>
+    </div>
+  </section>
+  <section>
+    <div id="frame">
+      <div id="map"></div>
+      <div id="progress"></div><div id="loading">Loading regions</div>
+      <div id="legend"></div>
+      <div id="chip"><span id="chip-text"></span><button class="clear" id="clear-region" title="Clear the selected region" aria-label="Clear the selected region">&times;</button></div>
+    </div>
+    <div class="panel about" id="about"></div>
+  </section>
+  <section>
+    <div class="panel fade" id="largest-panel" style="flex: 0.9;">
+      <h2>Largest 2024 regions</h2><p class="note">People per region, twelve largest.</p>
+      <svg id="largest" role="list" aria-label="Twelve largest 2024 regions by people"></svg>
+    </div>
+    <div class="panel fade" id="regions-panel" style="flex: 1.1;">
+      <h2>2024 regions, largest first</h2><p class="note">People and change class of the 100 largest.</p>
+      <ol class="rows" id="regions"></ol>
+    </div>
+  </section>
+</main>
+<div id="gate">Signing in to ArcGIS Online</div>
+<script src="https://js.arcgis.com/4.34/"></script>
+<script>
+// Country explorer: a country and a region can be selected from the dropdown, the lists, the bars and the map.
+// Every move of the map between places is one fly of a fixed length, drawn frame by frame here, so that it
+// never depends on how far the place is. A new fly replaces a running one from where the map is at that moment.
+(async () => {
+  const config = await (await fetch("config.json")).json();
+  const $ = id => document.getElementById(id);
+  const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+  const one = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+  const two = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const millions = people => `${people >= 1e8 ? whole.format(people / 1e6) : one.format(people / 1e6)} million`;
+  const quote = text => String(text).replace(/'/g, "''");
+  const escape = text => String(text ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const toRegionCode = Object.fromEntries(Object.entries(config.same_place).map(([region, country]) => [country, region]));
+  const regionCode = iso => toRegionCode[iso] || iso;      // code of a country in the layer of regions
+  const countryCode = iso => config.same_place[iso] || iso; // and back
+  document.title = config.title;
+  $("title").textContent = config.title;
+  $("key-old").textContent = config.names[0];
+  $("key-new").textContent = config.names[1];
+  $("about").innerHTML = config.about.map(line => `<p>${escape(line)}</p>`).join("");
+  $("legend").innerHTML = `<div class="head">${escape(config.legend.head)}</div>` + config.legend.entries.map(([kind, color, label]) =>
+    kind === "fill" ? `<div><i style="background:${color};"></i>${escape(label)}</div>`
+                    : `<div><i class="line" style="border-color:${color};"></i>${escape(label)}</div>`).join("");
+
+  require(["esri/WebMap", "esri/views/MapView", "esri/Viewpoint", "esri/geometry/Point", "esri/layers/FeatureLayer",
+           "esri/layers/support/FeatureFilter", "esri/layers/support/FeatureEffect", "esri/identity/OAuthInfo",
+           "esri/identity/IdentityManager", "esri/core/reactiveUtils"],
+  async (WebMap, MapView, Viewpoint, Point, FeatureLayer, FeatureFilter, FeatureEffect, OAuthInfo, esriId, reactiveUtils) => {
+    // Sign in with the OAuth application of the scripts. The layers are shared with the owner only.
+    esriId.registerOAuthInfos([new OAuthInfo({ appId: config.client_id, portalUrl: config.portal, popup: false })]);
+    $("gate").classList.add("on");
+    try { await esriId.checkSignInStatus(`${config.portal}/sharing`); }
+    catch { await esriId.getCredential(`${config.portal}/sharing`); }
+    $("gate").classList.remove("on");
+
+    const state = { country: null, region: null };
+    const busy = new Set();   // what is still loading: the map and the queries
+    const setBusy = (what, on) => { on ? busy.add(what) : busy.delete(what); $("frame").classList.toggle("busy", busy.size > 0); };
+    setBusy("map", true);
+
+    // The map of the dashboard: land, the 2024 regions by people (a generalised copy and the full layer), and the countries.
+    const map = new WebMap({ portalItem: { id: config.web_map, portal: { url: config.portal } } });
+    await map.load();
+    const regionLayers = ["r2024", "r2024d"].map(id => map.findLayerById(id)).filter(Boolean);
+    const countryLayer = map.findLayerById("countries");
+    const landLayer = map.findLayerById("land");
+    const regionFields = ["hierid", "ISO", "country", "pop_ls24", "xw_class", "pop_chg", "shr_chg", "match"];
+    regionLayers.forEach(layer => { layer.outFields = regionFields; layer.visible = false; });
+    // The dashboard marks its selected country with a layer of its own. This page draws its own outline, so that layer is off.
+    const dashboardMark = map.findLayerById("csel");
+    if (dashboardMark) dashboardMark.visible = false;
+    countryLayer.outFields = ["iso", "country"];
+    countryLayer.popupEnabled = false;
+    const view = new MapView({
+      container: "map", map, popupEnabled: false, ui: { components: ["zoom", "attribution"] },
+      // A selected region has a dark outline. A place under the pointer has a thinner one.
+      highlights: [
+        { name: "default", color: config.colors.mark, haloColor: config.colors.mark, haloOpacity: 1, fillOpacity: 0, shadowOpacity: 0 },
+        { name: "hover", color: config.colors.mark, haloColor: config.colors.mark, haloOpacity: 0.8, fillOpacity: 0.14, shadowOpacity: 0 },
+      ],
+    });
+    await view.when();
+    // The popup opens only for a selected region, in the bottom right corner of the map, and does not move the map.
+    view.popup = { dockEnabled: true, dockOptions: { buttonEnabled: false, breakpoint: false, position: "bottom-right" },
+                   highlightEnabled: false, collapseEnabled: false, visibleElements: { actionBar: false, collapseButton: false } };
+    const home = { x: view.center.x, y: view.center.y, s: view.scale };
+    const regionViews = await Promise.all(regionLayers.map(layer => view.whenLayerView(layer)));
+    const countryView = await view.whenLayerView(countryLayer);
+    // Draw the land and the countries first, then the regions.
+    view.whenLayerView(landLayer).then(landView => reactiveUtils.whenOnce(() => !landView.updating))
+      .catch(() => null).then(() => regionLayers.forEach(layer => { layer.visible = true; }));
+    reactiveUtils.watch(() => view.updating, updating => setBusy("map", updating), { initial: true });
+
+    // ---------------------------------------------------------------- the fly
+    const metresPerPixel = 0.0254 / 96;
+    const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    let flight = null;
+    window.flights = [];   // a record of each fly, for testing
+    function fly(to, label) {
+      if (flight) { cancelAnimationFrame(flight.frame); flight.record.replaced = true; }
+      const from = { x: view.center.x, y: view.center.y, s: view.scale };
+      // When the two places do not fit in the window at either scale, rise to a scale at which they do, then come down.
+      const fit = Math.hypot(to.x - from.x, to.y - from.y) / (Math.min(view.width, view.height) * metresPerPixel * 0.7);
+      const peak = Math.min(fit, home.s * 1.1);
+      const a = Math.log(from.s), b = Math.log(to.s);
+      const c = peak > Math.max(from.s, to.s) ? 2 * Math.log(peak) - (a + b) / 2 : (a + b) / 2;
+      const length = config.fly_ms, start = performance.now();
+      const record = { to: label, started: Math.round(start), frames: 0, ms: 0, replaced: false, done: false };
+      window.flights.push(record);
+      flight = { record, frame: 0 };
+      const mine = flight;
+      const step = now => {
+        if (flight !== mine) return;
+        const t = Math.min(1, (now - start) / length), e = ease(t);
+        view.viewpoint = new Viewpoint({
+          targetGeometry: new Point({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, spatialReference: view.spatialReference }),
+          scale: Math.exp((1 - e) * (1 - e) * a + 2 * (1 - e) * e * c + e * e * b),
+        });
+        record.frames += 1;
+        record.ms = Math.round(now - start);
+        if (t < 1) mine.frame = requestAnimationFrame(step);
+        else { record.done = true; flight = null; }
+      };
+      mine.frame = requestAnimationFrame(step);
+    }
+    // A drag or a turn of the wheel takes over from a running fly.
+    ["drag", "mouse-wheel", "double-click"].forEach(name => view.on(name, () => {
+      if (flight) { cancelAnimationFrame(flight.frame); flight.record.replaced = true; flight = null; }
+    }));
+    const placeOf = (extent, margin) => ({
+      x: (extent.xmin + extent.xmax) / 2, y: (extent.ymin + extent.ymax) / 2,
+      s: Math.min(home.s, Math.max(400000, margin * Math.max((extent.xmax - extent.xmin) / view.width, (extent.ymax - extent.ymin) / view.height) / metresPerPixel)),
+    });
+
+    // ---------------------------------------------------------------- the countries
+    const countryFields = ["iso", "country", "regions_2017", "regions_2024", "people_changed", "people_2024", "n_same", "pop_med_2017",
+                           "pop_med_2024", "gini_2017", "gini_2024", "share_pct"];
+    setBusy("countries", true);
+    const boxes = new FeatureLayer({ url: config.layers.country_views });
+    const answer = await boxes.queryFeatures({ where: "1=1", outFields: countryFields, returnGeometry: true,
+                                               outSpatialReference: view.spatialReference, num: 2000 });
+    const countries = new Map(answer.features.map(feature => [feature.attributes.iso, { ...feature.attributes, extent: feature.geometry.extent }]));
+    setBusy("countries", false);
+    const byName = [...countries.values()].sort((p, q) => p.country.localeCompare(q.country));
+    $("country").insertAdjacentHTML("beforeend", byName.map(row => `<option value="${escape(row.iso)}">${escape(row.country)}</option>`).join(""));
+    const byChange = [...countries.values()].filter(row => row.regions_2024 > 0).sort((p, q) => (q.people_changed || 0) - (p.people_changed || 0));
+    $("countries").innerHTML = byChange.map(row => `
+      <li data-iso="${escape(row.iso)}" tabindex="0" role="button"><strong>${escape(row.country)}</strong>
+      <div class="small">Regions: <span class="old">${whole.format(row.regions_2017)}</span> (2017), <span class="new">${whole.format(row.regions_2024)}</span> (2024)<br>
+      Median region, people: <span class="old">${whole.format(row.pop_med_2017)}</span> (2017), <span class="new">${whole.format(row.pop_med_2024)}</span> (2024)<br>
+      Gini index: <span class="old">${row.gini_2017 == null ? "none" : two.format(row.gini_2017)}</span> (2017), <span class="new">${row.gini_2024 == null ? "none" : two.format(row.gini_2024)}</span> (2024)<br>
+      People who changed region: <strong>${one.format(row.share_pct ?? 0)}%</strong></div></li>`).join("");
+    $("countries-panel").classList.add("ready");
+
+    // ---------------------------------------------------------------- what is shown
+    const classesTable = new FeatureLayer({ url: config.layers.classes });
+    const sum = (rows, name) => rows.reduce((total, row) => total + (row[name] || 0), 0);
+    function tiles() {
+      const set = (n, top, value, bottom, small) => {
+        $(`t${n}-top`).textContent = top; $(`t${n}-value`).textContent = value; $(`t${n}-bottom`).textContent = bottom;
+        $(`t${n}-value`).classList.toggle("small", !!small);
+        // A long number takes a smaller size, so that it fits its tile.
+        $(`t${n}-value`).style.fontSize = small ? "" : value.length > 9 ? "16px" : value.length > 7 ? "19px" : value.length > 6 ? "22px" : "";
+      };
+      if (state.region) {
+        const r = state.region;
+        const share = r.shr_chg == null ? "no people counted" : `${Math.round(r.shr_chg * 100)}% of its people`;
+        set(1, "People in the region", whole.format(r.pop_ls24), `${r.hierid}, ${r.country}`);
+        set(2, "People who changed region", whole.format(r.pop_chg || 0), share);
+        set(3, "Change class", config.change_classes[r.xw_class] || "Not classed", r.match ? `Matched 2017 region: ${r.match}` : "", true);
+        return;
+      }
+      const rows = state.country ? [countries.get(state.country)] : [...countries.values()];
+      const regions = sum(rows, "regions_2024"), people = sum(rows, "people_2024"), changed = sum(rows, "people_changed"), same = sum(rows, "n_same");
+      set(1, config.names[1], whole.format(regions), `${whole.format(sum(rows, "regions_2017"))} in the 2017 regions`);
+      set(2, "People who changed region", changed >= 1e6 ? millions(changed) : whole.format(changed),
+          people ? `${one.format(100 * changed / people)}% of the people` : "no people counted");
+      set(3, "2024 regions the same as a 2017 region", whole.format(same), regions ? `${one.format(100 * same / regions)}% of the 2024 regions` : "");
+      $("tiles").classList.add("ready");
+    }
+
+    const NS = "http://www.w3.org/2000/svg";
+    function drawLargest(rows) {
+      const svg = $("largest"), width = svg.clientWidth || 380, rowHeight = 21, left = 150, right = 64;
+      const most = Math.max(1, ...rows.map(row => row.pop_ls24));
+      svg.setAttribute("viewBox", `0 0 ${width} ${rows.length * rowHeight + 4}`);
+      svg.setAttribute("height", rows.length * rowHeight + 4);
+      svg.innerHTML = rows.map((row, i) => {
+        const y = i * rowHeight + 2, length = Math.max(2, (width - left - right) * row.pop_ls24 / most);
+        const name = row.hierid.length > 22 ? `${row.hierid.slice(0, 21)}…` : row.hierid;
+        return `<g class="pick" data-id="${escape(row.hierid)}" tabindex="0" role="listitem">
+          <title>${escape(row.hierid)}, ${escape(row.country)}: ${whole.format(row.pop_ls24)} people</title>
+          <rect class="hit" x="0" y="${y}" width="${width}" height="${rowHeight}"></rect>
+          <text x="${left - 8}" y="${y + 13}" text-anchor="end">${escape(name)}</text>
+          <rect class="bar" x="${left}" y="${y + 3}" width="${length}" height="${rowHeight - 6}" rx="2" fill="${config.colors.new}"></rect>
+          <text class="dim" x="${left + length + 6}" y="${y + 13}">${whole.format(row.pop_ls24)}</text></g>`;
+      }).join("");
+    }
+    function drawClasses(counts) {
+      const svg = $("classes"), width = svg.clientWidth || 380, rowHeight = 30, left = 138, right = 50;
+      const most = Math.max(1, ...counts.flat());
+      svg.setAttribute("viewBox", `0 0 ${width} ${counts.length * rowHeight}`);
+      svg.setAttribute("height", counts.length * rowHeight);
+      svg.innerHTML = counts.map(([old, now], i) => {
+        const y = i * rowHeight, scale = (width - left - right) / most;
+        const bar = (value, dy, color, name) => `<rect x="${left}" y="${y + dy}" width="${Math.max(1, value * scale)}" height="9" rx="2" fill="${color}">
+          <title>${escape(config.class_labels[i])}, ${name}: ${whole.format(value)} regions</title></rect>
+          <text class="dim" x="${left + Math.max(1, value * scale) + 5}" y="${y + dy + 8.5}">${whole.format(value)}</text>`;
+        return `<text x="${left - 8}" y="${y + 18}" text-anchor="end">${escape(config.class_labels[i])}</text>`
+          + bar(old, 4, config.colors.old, config.names[0]) + bar(now, 15, config.colors.new, config.names[1]);
+      }).join("");
+    }
+
+    let request = 0;
+    async function panels() {
+      const mine = ++request;
+      setBusy("panels", true);
+      const where = state.country ? `ISO = '${quote(regionCode(state.country))}'` : "1=1";
+      try {
+        const [top, classes] = await Promise.all([
+          regionLayers[0].queryFeatures({ where, outFields: regionFields, orderByFields: ["pop_ls24 DESC"], num: 100, returnGeometry: false }),
+          classesTable.queryFeatures({
+            where: state.country ? `iso = '${quote(state.country)}'` : "1=1", returnGeometry: false,
+            outStatistics: [{ onStatisticField: "regions", outStatisticFieldName: "n", statisticType: "sum" }],
+            groupByFieldsForStatistics: ["class_code", "regions_set"],
+          }),
+        ]);
+        if (mine !== request) return;
+        const rows = top.features.map(feature => feature.attributes);
+        state.rows = new Map(rows.map(row => [row.hierid, row]));
+        drawLargest(rows.slice(0, 12));
+        $("regions").innerHTML = rows.map(row => `
+          <li data-id="${escape(row.hierid)}" tabindex="0" role="button"><strong>${escape(row.hierid)}</strong> <span class="small">${escape(row.country)}</span>
+          <div class="small"><strong>${whole.format(row.pop_ls24)}</strong> · <strong>${escape(row.xw_class ?? "")}</strong></div></li>`).join("");
+        const counts = config.class_labels.map(() => [0, 0]);
+        classes.features.forEach(({ attributes: row }) => {
+          const index = Number(row.class_code) - 1, side = row.regions_set === config.names[0] ? 0 : 1;
+          if (counts[index]) counts[index][side] = row.n || 0;
+        });
+        drawClasses(counts);
+        ["largest-panel", "regions-panel", "classes-panel"].forEach(id => $(id).classList.add("ready"));
+        marks();
+      } finally { if (mine === request) setBusy("panels", false); }
+    }
+
+    // Mark the selected country and region in the lists and the bars, and dim the other bars.
+    function marks() {
+      const id = state.region && state.region.hierid;
+      document.querySelectorAll("#countries li").forEach(row => row.classList.toggle("selected", row.dataset.iso === state.country));
+      document.querySelectorAll("#regions li").forEach(row => row.classList.toggle("selected", row.dataset.id === id));
+      document.querySelectorAll("#largest g.pick").forEach(bar => {
+        bar.classList.toggle("selected", bar.dataset.id === id);
+        bar.classList.toggle("dimmed", !!id && bar.dataset.id !== id);
+      });
+      $("country").value = state.country || "";
+      $("clear-country").classList.toggle("on", !!state.country);
+      $("chip").classList.toggle("on", !!id);
+      $("chip-text").textContent = id ? "Clear the selected region" : "";
+    }
+
+    // On the map: only the regions of the selected country are drawn, and a selected region keeps a dark outline
+    // while the others are dimmed. Both hold while the map is moved, at any scale.
+    let outlines = [], outlined = 0;
+    async function onMap() {
+      const mine = ++outlined;
+      const country = state.country ? `ISO = '${quote(regionCode(state.country))}'` : null;
+      const id = state.region && state.region.hierid;
+      regionViews.forEach(layerView => {
+        layerView.filter = country ? new FeatureFilter({ where: country }) : null;
+        layerView.featureEffect = id ? new FeatureEffect({ filter: new FeatureFilter({ where: `hierid = '${quote(id)}'` }),
+                                                           excludedEffect: "opacity(38%) saturate(60%)" }) : null;
+      });
+      outlines.forEach(handle => handle.remove());
+      outlines = [];
+      // The outline of the selected country, and of the selected region in both copies of the layer.
+      const [ofCountry, ...ofRegion] = await Promise.all([
+        state.country ? countryLayer.queryObjectIds({ where: `iso = '${quote(state.country)}'` }) : [],
+        ...regionLayers.map(layer => (id ? layer.queryObjectIds({ where: `hierid = '${quote(id)}'` }) : [])),
+      ]);
+      if (mine !== outlined) return;
+      outlines.forEach(handle => handle.remove());
+      outlines = [ofCountry && ofCountry.length ? countryView.highlight(ofCountry) : null,
+                  ...ofRegion.map((ids, i) => (ids && ids.length ? regionViews[i].highlight(ids) : null))].filter(Boolean);
+    }
+
+    // ---------------------------------------------------------------- selecting
+    function selectCountry(iso, how) {
+      const next = iso && countries.has(iso) ? iso : null;
+      const changed = next !== state.country;
+      state.country = next;
+      state.region = null;
+      view.closePopup();
+      const place = next ? placeOf(countries.get(next).extent, 1.25) : home;
+      fly(place, `${how}: ${next ? countries.get(next).country : "All countries"}`);
+      onMap(); tiles(); marks();
+      if (changed) panels();
+      if (next) { const row = document.querySelector(`#countries li[data-iso="${CSS.escape(next)}"]`); if (row) row.scrollIntoView({ block: "nearest" }); }
+    }
+    async function selectRegion(row, how) {
+      if (state.region && state.region.hierid === row.hierid) return clearRegion();   // a second click on it deselects it
+      const iso = countryCode(row.ISO);
+      const moved = iso !== state.country && countries.has(iso);
+      if (moved) state.country = iso;
+      state.region = row;
+      onMap(); tiles(); marks();
+      if (moved) panels();
+      const mine = row.hierid;
+      const where = `hierid = '${quote(row.hierid)}'`;
+      const [found, whole] = await Promise.all([
+        regionLayers[0].queryExtent({ where, outSpatialReference: view.spatialReference }),
+        regionLayers[0].queryFeatures({ where, outFields: ["*"], returnGeometry: false }),
+      ]);
+      if (!state.region || state.region.hierid !== mine) return;
+      if (found.extent) fly(placeOf(found.extent, 2.2), `${how}: ${row.hierid}`);
+      if (whole.features.length) view.openPopup({ features: whole.features, shouldFocus: false });
+    }
+    function clearRegion() { state.region = null; view.closePopup(); onMap(); tiles(); marks(); }
+
+    $("country").addEventListener("change", event => selectCountry(event.target.value, "dropdown"));
+    $("clear-country").addEventListener("click", () => selectCountry(null, "clear"));
+    $("clear-region").addEventListener("click", clearRegion);
+    const press = (element, handler) => {
+      element.addEventListener("click", handler);
+      element.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); handler(event); } });
+    };
+    press($("countries"), event => { const row = event.target.closest("li"); if (row) selectCountry(row.dataset.iso === state.country ? null : row.dataset.iso, "list"); });
+    press($("regions"), event => { const row = event.target.closest("li"); if (row) selectRegion(state.rows.get(row.dataset.id), "list"); });
+    press($("largest"), event => { const bar = event.target.closest("g.pick"); if (bar) selectRegion(state.rows.get(bar.dataset.id), "bar"); });
+
+    // On the map, a click selects what is under the pointer: a region of the selected country, or else the country.
+    function under(hit) {
+      const graphics = hit.results.filter(result => result.type === "graphic").map(result => result.graphic);
+      const region = graphics.find(graphic => regionLayers.includes(graphic.layer));
+      const country = graphics.find(graphic => graphic.layer === countryLayer);
+      if (region && state.country && countryCode(region.attributes.ISO) === state.country) {
+        return { kind: "region", graphic: region, layerView: regionViews[regionLayers.indexOf(region.layer)], key: `r:${region.attributes.hierid}` };
+      }
+      if (country && country.attributes.iso !== state.country && countries.has(country.attributes.iso)) {
+        return { kind: "country", graphic: country, layerView: countryView, key: `c:${country.attributes.iso}` };
+      }
+      return null;
+    }
+    const pickable = { include: [...regionLayers, countryLayer] };
+    view.on("click", async event => {
+      const target = under(await view.hitTest(event, pickable));
+      if (!target) return;
+      if (target.kind === "country") selectCountry(target.graphic.attributes.iso, "map");
+      else selectRegion(target.graphic.attributes, "map");
+    });
+    // Under the pointer, what can be clicked gets a hand and a thin dark outline.
+    let hover = { key: null, handle: null }, moves = 0;
+    const unhover = () => { if (hover.handle) hover.handle.remove(); hover = { key: null, handle: null }; view.container.classList.remove("hand"); };
+    view.on("pointer-move", async event => {
+      const mine = ++moves;
+      const target = flight ? null : under(await view.hitTest(event, pickable));
+      if (mine !== moves) return;
+      if (!target) return unhover();
+      view.container.classList.add("hand");
+      if (target.key === hover.key) return;
+      if (hover.handle) hover.handle.remove();
+      hover = { key: target.key, handle: target.layerView.highlight(target.graphic, { name: "hover" }) };
+    });
+    view.on("pointer-leave", () => { moves += 1; unhover(); });
+
+    tiles(); marks(); panels();
+    window.explorer = { view, state, selectCountry, selectRegion, clearRegion, countries };   // for testing
+  });
+})();
+</script>
+</body>
+</html>
