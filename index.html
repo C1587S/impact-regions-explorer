@@ -28,11 +28,12 @@
   /* Indicators */
   .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex: none; }
   /* Every card has the same height, sizes and colours: a title of a few words, a number, a short line. */
-  .tile { background: var(--paper); padding: 9px 6px; text-align: center; height: 96px; overflow: hidden; display: flex;
-          flex-direction: column; justify-content: space-between; }
-  .tile .top, .tile .bottom { font-size: 12px; color: var(--muted); line-height: 1.2; white-space: nowrap; overflow: hidden;
-                              text-overflow: ellipsis; }
-  .tile .value { font-size: 23px; font-weight: 600; line-height: 1.1; color: var(--ink); white-space: nowrap; }
+  .tile { background: var(--paper); padding: 8px 5px; text-align: center; height: 104px; overflow: hidden; display: grid;
+          grid-template-rows: 16px 34px 30px; align-items: start; }
+  /* The short line may take two lines in a narrow window, so that nothing is cut off. */
+  .tile .top, .tile .bottom { font-size: 12px; color: var(--muted); line-height: 1.2; overflow-wrap: anywhere; }
+  .tile .top { white-space: nowrap; }
+  .tile .value { font-size: 23px; font-weight: 600; line-height: 34px; color: var(--ink); white-space: nowrap; }
 
   /* Lists: a row that can be clicked shows a hand, an outline on hover, and a dark mark when selected. */
   ol.rows { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; }
@@ -194,10 +195,15 @@
     catch {
       if (!framed) await esriId.getCredential(sharing);
       else {
-        $("gate").classList.add("ask");
-        await new Promise(done => $("sign-in").addEventListener("click", async () => {
-          try { await esriId.getCredential(sharing); done(); } catch { /* the window was closed: the button stays */ }
-        }));
+        // The SDK asks with a notice of its own, whose OK opens the sign-in window. If that is cancelled, a button asks again.
+        for (;;) {
+          try { await esriId.getCredential(sharing); break; }
+          catch {
+            $("gate").classList.add("ask");
+            await new Promise(again => $("sign-in").addEventListener("click", again, { once: true }));
+            $("gate").classList.remove("ask");
+          }
+        }
       }
     }
     $("gate").classList.remove("on", "ask");
@@ -322,7 +328,7 @@
       const regions = sum(rows, "regions_2024"), people = sum(rows, "people_2024"), changed = sum(rows, "people_changed"), same = sum(rows, "n_same");
       set(1, config.names[1], whole.format(regions), `2017: ${whole.format(sum(rows, "regions_2017"))}`);
       set(2, config.labels.reassigned, short(changed), `${percent(changed, people)} of population`);
-      set(3, config.labels.unchanged, whole.format(same), `${percent(same, regions)} of 2024 regions`);
+      set(3, config.labels.unchanged, whole.format(same), `${percent(same, regions)} of regions`);
       $("tiles").classList.add("ready");
     }
 
