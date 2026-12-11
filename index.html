@@ -27,12 +27,12 @@
 
   /* Indicators */
   .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex: none; }
-  .tile { background: var(--paper); padding: 8px 6px; text-align: center; height: 128px; overflow: hidden; display: flex;
+  /* Every card has the same height, sizes and colours: a title of a few words, a number, a short line. */
+  .tile { background: var(--paper); padding: 9px 6px; text-align: center; height: 96px; overflow: hidden; display: flex;
           flex-direction: column; justify-content: space-between; }
-  .tile .top, .tile .bottom { font-size: 12px; color: var(--muted); line-height: 1.25; overflow-wrap: anywhere; }
-  .tile .value { font-size: 26px; font-weight: 600; line-height: 1.1; }
-  .tile .value.small { font-size: 14.5px; line-height: 1.2; }
-  .tile.first .value { color: var(--new); }
+  .tile .top, .tile .bottom { font-size: 12px; color: var(--muted); line-height: 1.2; white-space: nowrap; overflow: hidden;
+                              text-overflow: ellipsis; }
+  .tile .value { font-size: 23px; font-weight: 600; line-height: 1.1; color: var(--ink); white-space: nowrap; }
 
   /* Lists: a row that can be clicked shows a hand, an outline on hover, and a dark mark when selected. */
   ol.rows { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; }
@@ -100,6 +100,11 @@
   #gate { position: fixed; inset: 0; background: var(--back); display: none; align-items: center; justify-content: center; z-index: 10;
           font-size: 14px; color: var(--muted); }
   #gate.on { display: flex; }
+  #sign-in { display: none; font: inherit; font-size: 14px; color: #fff; background: var(--ink); border: 0; border-radius: 3px; padding: 9px 16px;
+             cursor: pointer; }
+  #sign-in:hover, #sign-in:focus-visible { background: #000; }
+  #gate.ask #gate-text { display: none; }
+  #gate.ask #sign-in { display: block; }
 </style>
 </head>
 <body>
@@ -117,11 +122,11 @@
       <div class="tile"><div class="top" id="t3-top"></div><div class="value" id="t3-value"></div><div class="bottom" id="t3-bottom"></div></div>
     </div>
     <div class="panel fade" id="countries-panel" style="flex: 1.1;">
-      <h2>Countries</h2><p class="note">Ordered by people who changed region.</p>
+      <h2>Countries</h2><p class="note">By people reassigned.</p>
       <ol class="rows" id="countries"></ol>
     </div>
     <div class="panel fade" id="classes-panel" style="flex: 1;">
-      <h2>Regions by people per region</h2><p class="note">Number of regions per class.</p>
+      <h2>Regions per class</h2><p class="note">People per region.</p>
       <svg id="classes" role="img" aria-label="Regions per class of people per region, 2017 and 2024 regions"></svg>
       <div class="key"><span><i style="background: var(--old);"></i><span id="key-old"></span></span><span><i style="background: var(--new);"></i><span id="key-new"></span></span></div>
     </div>
@@ -137,16 +142,16 @@
   </section>
   <section>
     <div class="panel fade" id="largest-panel" style="flex: 0.9;">
-      <h2>Largest 2024 regions</h2><p class="note">People per region, twelve largest.</p>
+      <h2>Largest regions</h2><p class="note">People, top 12.</p>
       <svg id="largest" role="list" aria-label="Twelve largest 2024 regions by people"></svg>
     </div>
     <div class="panel fade" id="regions-panel" style="flex: 1.1;">
-      <h2>2024 regions, largest first</h2><p class="note">People and change class of the 100 largest.</p>
+      <h2>Regions</h2><p class="note">Top 100 by people.</p>
       <ol class="rows" id="regions"></ol>
     </div>
   </section>
 </main>
-<div id="gate">Signing in to ArcGIS Online</div>
+<div id="gate"><span id="gate-text">Signing in to ArcGIS Online</span><button id="sign-in" type="button">Sign in to ArcGIS Online</button></div>
 <script src="https://js.arcgis.com/4.34/"></script>
 <script>
 // Country explorer: a country and a region can be selected from the dropdown, the lists, the bars and the map.
@@ -178,11 +183,24 @@
            "esri/identity/IdentityManager", "esri/core/reactiveUtils"],
   async (WebMap, MapView, Viewpoint, Point, FeatureLayer, FeatureFilter, FeatureEffect, OAuthInfo, esriId, reactiveUtils) => {
     // Sign in with the OAuth application of the scripts. The layers are shared with the owner only.
-    esriId.registerOAuthInfos([new OAuthInfo({ appId: config.client_id, portalUrl: config.portal, popup: false })]);
+    // On its own, the page goes to the sign-in of ArcGIS Online and comes back. Inside another page, such as the app, that
+    // sign-in cannot be shown, so a button opens it in a small window.
+    const framed = window.self !== window.top;
+    const sharing = `${config.portal}/sharing`;
+    esriId.registerOAuthInfos([new OAuthInfo({ appId: config.client_id, portalUrl: config.portal, popup: framed,
+                                               popupCallbackUrl: new URL("oauth-callback.html", location.href).href })]);
     $("gate").classList.add("on");
-    try { await esriId.checkSignInStatus(`${config.portal}/sharing`); }
-    catch { await esriId.getCredential(`${config.portal}/sharing`); }
-    $("gate").classList.remove("on");
+    try { await esriId.checkSignInStatus(sharing); }
+    catch {
+      if (!framed) await esriId.getCredential(sharing);
+      else {
+        $("gate").classList.add("ask");
+        await new Promise(done => $("sign-in").addEventListener("click", async () => {
+          try { await esriId.getCredential(sharing); done(); } catch { /* the window was closed: the button stays */ }
+        }));
+      }
+    }
+    $("gate").classList.remove("on", "ask");
 
     const state = { country: null, region: null };
     const busy = new Set();   // what is still loading: the map and the queries
@@ -197,9 +215,10 @@
     const landLayer = map.findLayerById("land");
     const regionFields = ["hierid", "ISO", "country", "pop_ls24", "xw_class", "pop_chg", "shr_chg", "match"];
     regionLayers.forEach(layer => { layer.outFields = regionFields; layer.visible = false; });
-    // The dashboard marks its selected country with a layer of its own. This page draws its own outline, so that layer is off.
-    const dashboardMark = map.findLayerById("csel");
-    if (dashboardMark) dashboardMark.visible = false;
+    // The outline of the selected country is drawn by two layers of the map: the generalised countries at small scales and
+    // the union of the full regions at large scales. They show nothing until a country is selected.
+    const markLayers = ["csel", "cseld"].map(id => map.findLayerById(id)).filter(Boolean);
+    markLayers.forEach(layer => { layer.definitionExpression = "1=0"; layer.popupEnabled = false; });
     countryLayer.outFields = ["iso", "country"];
     countryLayer.popupEnabled = false;
     const view = new MapView({
@@ -277,36 +296,33 @@
     const byChange = [...countries.values()].filter(row => row.regions_2024 > 0).sort((p, q) => (q.people_changed || 0) - (p.people_changed || 0));
     $("countries").innerHTML = byChange.map(row => `
       <li data-iso="${escape(row.iso)}" tabindex="0" role="button"><strong>${escape(row.country)}</strong>
-      <div class="small">Regions: <span class="old">${whole.format(row.regions_2017)}</span> (2017), <span class="new">${whole.format(row.regions_2024)}</span> (2024)<br>
-      Median region, people: <span class="old">${whole.format(row.pop_med_2017)}</span> (2017), <span class="new">${whole.format(row.pop_med_2024)}</span> (2024)<br>
-      Gini index: <span class="old">${row.gini_2017 == null ? "none" : two.format(row.gini_2017)}</span> (2017), <span class="new">${row.gini_2024 == null ? "none" : two.format(row.gini_2024)}</span> (2024)<br>
-      People who changed region: <strong>${one.format(row.share_pct ?? 0)}%</strong></div></li>`).join("");
+      <div class="small">2017: <span class="old">${whole.format(row.regions_2017)}</span> · 2024: <span class="new">${whole.format(row.regions_2024)}</span> ·
+      <strong>${one.format(row.share_pct ?? 0)}%</strong> reassigned</div></li>`).join("");
     $("countries-panel").classList.add("ready");
 
     // ---------------------------------------------------------------- what is shown
     const classesTable = new FeatureLayer({ url: config.layers.classes });
     const sum = (rows, name) => rows.reduce((total, row) => total + (row[name] || 0), 0);
+    // Numbers of a million or more are written in millions, with M.
+    const short = people => (people >= 1e6 ? `${people >= 1e8 ? whole.format(people / 1e6) : one.format(people / 1e6)} M` : whole.format(people));
+    const percent = (part, all) => (all ? `${one.format(100 * part / all)}%` : "0%");
     function tiles() {
-      const set = (n, top, value, bottom, small) => {
+      const set = (n, top, value, bottom) => {
         $(`t${n}-top`).textContent = top; $(`t${n}-value`).textContent = value; $(`t${n}-bottom`).textContent = bottom;
-        $(`t${n}-value`).classList.toggle("small", !!small);
-        // A long number takes a smaller size, so that it fits its tile.
-        $(`t${n}-value`).style.fontSize = small ? "" : value.length > 9 ? "16px" : value.length > 7 ? "19px" : value.length > 6 ? "22px" : "";
+        $(`t${n}-top`).title = top; $(`t${n}-bottom`).title = bottom;
       };
       if (state.region) {
         const r = state.region;
-        const share = r.shr_chg == null ? "no people counted" : `${Math.round(r.shr_chg * 100)}% of its people`;
-        set(1, "People in the region", whole.format(r.pop_ls24), `${r.hierid}, ${r.country}`);
-        set(2, "People who changed region", whole.format(r.pop_chg || 0), share);
-        set(3, "Change class", config.change_classes[r.xw_class] || "Not classed", r.match ? `Matched 2017 region: ${r.match}` : "", true);
+        set(1, "People", short(r.pop_ls24 || 0), r.hierid);
+        set(2, config.labels.reassigned, short(r.pop_chg || 0), r.shr_chg == null ? "no people" : `${one.format(100 * r.shr_chg)}% of region`);
+        set(3, "Change class", (r.xw_class || "none").replace(/^./, c => c.toUpperCase()), config.change_classes[r.xw_class] || "Not classed");
         return;
       }
       const rows = state.country ? [countries.get(state.country)] : [...countries.values()];
       const regions = sum(rows, "regions_2024"), people = sum(rows, "people_2024"), changed = sum(rows, "people_changed"), same = sum(rows, "n_same");
-      set(1, config.names[1], whole.format(regions), `${whole.format(sum(rows, "regions_2017"))} in the 2017 regions`);
-      set(2, "People who changed region", changed >= 1e6 ? millions(changed) : whole.format(changed),
-          people ? `${one.format(100 * changed / people)}% of the people` : "no people counted");
-      set(3, "2024 regions the same as a 2017 region", whole.format(same), regions ? `${one.format(100 * same / regions)}% of the 2024 regions` : "");
+      set(1, config.names[1], whole.format(regions), `2017: ${whole.format(sum(rows, "regions_2017"))}`);
+      set(2, config.labels.reassigned, short(changed), `${percent(changed, people)} of population`);
+      set(3, config.labels.unchanged, whole.format(same), `${percent(same, regions)} of 2024 regions`);
       $("tiles").classList.add("ready");
     }
 
@@ -386,7 +402,7 @@
       $("country").value = state.country || "";
       $("clear-country").classList.toggle("on", !!state.country);
       $("chip").classList.toggle("on", !!id);
-      $("chip-text").textContent = id ? "Clear the selected region" : "";
+      $("chip-text").textContent = id ? "Clear region" : "";
     }
 
     // On the map: only the regions of the selected country are drawn, and a selected region keeps a dark outline
@@ -399,19 +415,16 @@
       regionViews.forEach(layerView => {
         layerView.filter = country ? new FeatureFilter({ where: country }) : null;
         layerView.featureEffect = id ? new FeatureEffect({ filter: new FeatureFilter({ where: `hierid = '${quote(id)}'` }),
-                                                           excludedEffect: "opacity(38%) saturate(60%)" }) : null;
+                                                           excludedEffect: "grayscale(70%) brightness(118%)" }) : null;
       });
+      markLayers.forEach(layer => { layer.definitionExpression = state.country ? `iso = '${quote(state.country)}'` : "1=0"; });
       outlines.forEach(handle => handle.remove());
       outlines = [];
-      // The outline of the selected country, and of the selected region in both copies of the layer.
-      const [ofCountry, ...ofRegion] = await Promise.all([
-        state.country ? countryLayer.queryObjectIds({ where: `iso = '${quote(state.country)}'` }) : [],
-        ...regionLayers.map(layer => (id ? layer.queryObjectIds({ where: `hierid = '${quote(id)}'` }) : [])),
-      ]);
+      if (!id) return;
+      // The outline of the selected region, in both copies of the layer.
+      const found = await Promise.all(regionLayers.map(layer => layer.queryObjectIds({ where: `hierid = '${quote(id)}'` })));
       if (mine !== outlined) return;
-      outlines.forEach(handle => handle.remove());
-      outlines = [ofCountry && ofCountry.length ? countryView.highlight(ofCountry) : null,
-                  ...ofRegion.map((ids, i) => (ids && ids.length ? regionViews[i].highlight(ids) : null))].filter(Boolean);
+      outlines = found.map((ids, i) => (ids && ids.length ? regionViews[i].highlight(ids) : null)).filter(Boolean);
     }
 
     // ---------------------------------------------------------------- selecting

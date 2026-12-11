@@ -73,9 +73,13 @@
    ]
   ]
  },
+ "labels": {
+  "reassigned": "People reassigned",
+  "unchanged": "Unchanged regions"
+ },
  "about": [
   "2017 regions: CIL impact regions 2017 (GADM 2.0, LandScan 2011, WorldClim 1.4). 2024 regions: CIL impact regions 2024 (GADM 4.1, LandScan 2024, WorldClim 2.1).",
-  "A person counts as changed unless the 2024 region is the same as a 2017 region and the person lies inside that 2017 region."
+  "A person counts as reassigned unless the 2024 region is the same as a 2017 region and the person lies inside that 2017 region."
  ],
  "same_place": {
   "CA-": "XCA",
