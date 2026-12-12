@@ -23,6 +23,10 @@
   .panel { background: var(--paper); padding: 8px 10px; min-height: 0; display: flex; flex-direction: column; }
   .panel h2 { font-size: 14px; font-weight: 600; margin: 0 0 1px 0; }
   .note { font-size: 12px; color: var(--muted); margin: 0 0 6px 0; line-height: 1.3; }
+  /* The flag of a country: a small circle with a thin grey ring. */
+  img.flag { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #cfcfca; object-fit: cover; flex: none; vertical-align: -4px;
+             margin-right: 6px; background: #d9d9d9; }
+  header img.flag { margin-right: 8px; border-color: #8a8a86; }
   .fade { opacity: 0; transition: opacity 0.5s ease; }
   .fade.ready { opacity: 1; }
 
@@ -84,10 +88,13 @@
             text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 4px #fff, 0 0 6px #fff; }
   #legend i { display: inline-block; width: 13px; height: 10px; margin-right: 7px; border: 1px solid #b9b9b4; vertical-align: -1px; }
   #legend i.line { height: 0; border: 0; border-top: 2px solid; vertical-align: 3px; }
-  button.clear { font: inherit; font-size: 15px; line-height: 1; border: 0; background: transparent; color: #fff; cursor: pointer; padding: 2px 6px;
-                 border-radius: 3px; margin-left: 4px; visibility: hidden; }
-  button.clear.on { visibility: visible; }
-  button.clear:hover, button.clear:focus-visible { background: #4a4a4a; outline: 1px solid #fff; }
+  /* The way back from one country to all of them. */
+  button.clear { font: inherit; font-size: 12.5px; line-height: 1; border: 1px solid #8a8a86; background: transparent; color: #fff; cursor: pointer;
+                 padding: 4px 9px 4px 7px; border-radius: 3px; margin-left: 8px; display: none; }
+  button.clear.on { display: block; }
+  button.clear:hover, button.clear:focus-visible { background: #fff; color: var(--ink); outline: none; }
+  label.tick { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink); cursor: pointer; margin: 0 0 0 8px; }
+  label.tick input { margin: 0; accent-color: var(--ink); cursor: pointer; }
   .about { flex: none; font-size: 12px; color: var(--muted); line-height: 1.35; }
   .about p { margin: 0 0 3px 0; }
   #gate { position: fixed; inset: 0; background: var(--back); display: none; align-items: center; justify-content: center; z-index: 10;
@@ -102,8 +109,9 @@
 <header>
   <h1 id="title">Effect of each input: 2017 to 2024 regions</h1>
   <label for="country">Country</label>
+  <span id="country-flag"></span>
   <select id="country"><option value="">All countries</option></select>
-  <button class="clear" id="clear-country" title="Clear the country" aria-label="Clear the country">&times;</button>
+  <button class="clear" id="clear-country" type="button"></button>
 </header>
 <main>
   <section>
@@ -130,6 +138,7 @@
       <div class="group" id="sides">
         <label for="left"><span class="side old">Left</span></label><select id="left"></select>
         <label for="right" style="margin-left: 8px;"><span class="side new">Right</span></label><select id="right"></select>
+        <label class="tick"><input type="checkbox" id="swipe-on" checked>Swipe</label>
       </div>
       <div class="group" id="paths"></div>
     </div>
@@ -153,6 +162,9 @@
   const $ = id => document.getElementById(id);
   const quote = text => String(text).replace(/'/g, "''");
   const escape = text => String(text ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  // The flag of a country, by the code of the country summary. A code with no flag has a grey file.
+  const flag = (code, lazy) => `<img class="flag" src="flags/${encodeURIComponent(code || "none")}.svg" alt=""${lazy ? ' loading="lazy"' : ""} onerror="this.onerror=null;this.src='flags/none.svg'">`;
+  $("clear-country").innerHTML = `&times;&nbsp; ${escape(config.boundaries.show_all)}`;
   document.title = inputs.title;
   $("title").textContent = inputs.title;
   $("about").innerHTML = [inputs.definition, config.about[0]].map(line => `<p>${escape(line)}</p>`).join("");
@@ -168,8 +180,8 @@
   function nameOf(key) { return inputs.steps.find(step => step.key === key).name; }
 
   require(["esri/WebMap", "esri/views/MapView", "esri/Viewpoint", "esri/geometry/Point", "esri/layers/FeatureLayer", "esri/widgets/Swipe",
-           "esri/identity/OAuthInfo", "esri/identity/IdentityManager", "esri/core/reactiveUtils"],
-  async (WebMap, MapView, Viewpoint, Point, FeatureLayer, Swipe, OAuthInfo, esriId, reactiveUtils) => {
+           "esri/layers/support/FeatureEffect", "esri/identity/OAuthInfo", "esri/identity/IdentityManager", "esri/core/reactiveUtils"],
+  async (WebMap, MapView, Viewpoint, Point, FeatureLayer, Swipe, FeatureEffect, OAuthInfo, esriId, reactiveUtils) => {
     // Sign in as the Country explorer does: by a redirect on its own, by a small window inside another page.
     const framed = window.self !== window.top;
     const sharing = `${config.portal}/sharing`;
@@ -192,7 +204,7 @@
     }
     $("gate").classList.remove("on", "ask");
 
-    const state = { country: null, mode: "steps", left: inputs.steps[0].key, right: inputs.steps.at(-1).key };
+    const state = { country: null, mode: "steps", left: inputs.steps[0].key, right: inputs.steps.at(-1).key, swipe: true };
     const busy = new Set();
     const setBusy = (what, on) => { on ? busy.add(what) : busy.delete(what); $("frame").classList.toggle("busy", busy.size > 0); };
     setBusy("map", true);
@@ -264,14 +276,15 @@
     $("country").insertAdjacentHTML("beforeend", byName.map(row => `<option value="${escape(row.iso)}">${escape(row.country)}</option>`).join(""));
     const byTotal = [...countries.values()].filter(row => row.total > 0).sort((p, q) => q.total - p.total);
     $("countries").innerHTML = byTotal.map(row => `
-      <li data-iso="${escape(row.iso)}" tabindex="0" role="button"><strong>${escape(row.country)}</strong>${draw.miniBar(inputs, row, 150)}
+      <li data-iso="${escape(row.iso)}" tabindex="0" role="button"><span>${flag(row.iso, true)}<strong>${escape(row.country)}</strong></span>${draw.miniBar(inputs, row, 150)}
       <div class="small">${draw.people(row.total)} reassigned · largest effect: ${escape(inputs.changes[row.lead] ? inputs.changes[row.lead].label.toLowerCase() : "none")}</div></li>`).join("");
     $("countries-panel").classList.add("ready");
 
     // ---------------------------------------------------------------- what is shown
     function panels() {
       const row = state.country ? countries.get(state.country) : world;
-      $("place").textContent = row.country;
+      $("place").innerHTML = (state.country ? flag(state.country) : "") + escape(row.country);
+      $("country-flag").innerHTML = state.country ? flag(state.country) : "";
       draw.stepsTable($("steps"), inputs, row);
       draw.effectsChart($("effects"), inputs, row);
       ["steps-panel", "effects-panel"].forEach(id => $(id).classList.add("ready"));
@@ -292,14 +305,25 @@
       const steps = state.mode === "steps";
       Object.entries(stepLayers).forEach(([key, layer]) => { layer.visible = steps && (key === state.left || key === state.right); });
       leadLayer.visible = !steps;
+      // With the swipe off no layer is cut: both sets are drawn over the whole map, the right one over the left one.
+      const split = steps && state.swipe && state.left !== state.right;
       swipe.leadingLayers.removeAll();
       swipe.trailingLayers.removeAll();
-      swipe.visible = steps && state.left !== state.right;
+      swipe.visible = split;
+      $("swipe-on").checked = state.swipe;
       if (steps) {
         paint(stepLayers[state.right], config.colors.new, 1.2);
         paint(stepLayers[state.left], config.colors.old, state.left === state.right ? 1.2 : 2.0);
-        if (state.left !== state.right) { swipe.leadingLayers.add(stepLayers[state.left]); swipe.trailingLayers.add(stepLayers[state.right]); }
+        if (state.left !== state.right) map.reorder(stepLayers[state.right], map.layers.length - 1);
+        if (split) { swipe.leadingLayers.add(stepLayers[state.left]); swipe.trailingLayers.add(stepLayers[state.right]); }
       }
+      // With a country chosen, every layer keeps its shapes and fades the others.
+      const codes = state.country ? [state.country, ...Object.keys(config.same_place).filter(old => config.same_place[old] === state.country)]
+        .map(code => `'${quote(code)}'`).join(", ") : null;
+      Object.values(stepLayers).forEach(layer => {
+        layer.featureEffect = codes ? new FeatureEffect({ filter: { where: `ISO IN (${codes})` }, excludedEffect: "opacity(12%)" }) : null;
+      });
+      leadLayer.featureEffect = codes ? new FeatureEffect({ filter: { where: `iso IN (${codes})` }, excludedEffect: "opacity(30%)" }) : null;
       $("mode-steps").classList.toggle("on", steps);
       $("mode-lead").classList.toggle("on", !steps);
       $("sides").style.display = $("paths").style.display = steps ? "" : "none";
@@ -308,8 +332,8 @@
       document.querySelectorAll("#paths button").forEach(button => button.classList.toggle("on", button.dataset.left === state.left && button.dataset.right === state.right));
       $("legend").innerHTML = steps
         ? (state.left === state.right ? `<div><i class="line" style="border-color:${config.colors.old};"></i>${escape(nameOf(state.left))}</div>`
-          : `<div><i class="line" style="border-color:${config.colors.old};"></i>Left: ${escape(nameOf(state.left))}</div>`
-            + `<div><i class="line" style="border-color:${config.colors.new};"></i>Right: ${escape(nameOf(state.right))}</div>`)
+          : `<div><i class="line" style="border-color:${config.colors.old};"></i>${split ? "Left: " : ""}${escape(nameOf(state.left))}</div>`
+            + `<div><i class="line" style="border-color:${config.colors.new};"></i>${split ? "Right: " : ""}${escape(nameOf(state.right))}</div>`)
         : Object.values(inputs.changes).map(change => `<div><i style="background:${change.color};"></i>${escape(change.label)}</div>`).join("")
           + `<div><i style="background:${inputs.missing};"></i>${escape(inputs.no_lead)}</div>`;
       // In the map of the largest effect, the selected country has a dark outline.
@@ -336,6 +360,8 @@
     $("left").addEventListener("change", event => setSides(event.target.value, state.right));
     $("right").addEventListener("change", event => setSides(state.left, event.target.value));
     $("paths").addEventListener("click", event => { const button = event.target.closest("button"); if (button) setSides(button.dataset.left, button.dataset.right); });
+    // Turning the swipe on again puts the divider back in the middle.
+    $("swipe-on").addEventListener("change", event => { state.swipe = event.target.checked; if (state.swipe) swipe.position = 50; onMap(); });
     $("mode-steps").addEventListener("click", () => { state.mode = "steps"; onMap(); });
     $("mode-lead").addEventListener("click", () => { state.mode = "lead"; onMap(); });
     const press = (element, handler) => {
@@ -366,7 +392,7 @@
     view.on("pointer-leave", () => { moves += 1; unhover(); });
 
     panels(); onMap();
-    window.inputsPage = { view, state, selectCountry, setSides, swipe };   // for testing
+    window.inputsPage = { view, state, selectCountry, setSides, swipe, onMap };   // for testing
   });
 })();
 </script>

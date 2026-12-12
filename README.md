@@ -14,6 +14,7 @@ The page is written with the ArcGIS Maps SDK for JavaScript. This repository hol
 | `effects.js` | The table of the steps and the bars of the effects, which two pages share |
 | `config.json` | The items the page reads, the OAuth Client ID, and the names, colours and classes it shows |
 | `oauth-callback.html` | The page the sign-in window returns to when the page is shown inside another page |
+| `flags/` | One square flag per country, named by its three-letter code, from [flag-icons](https://github.com/lipis/flag-icons) (MIT licence, in `flags/LICENSE`). A code with no flag has a grey file |
 
 `config.json` is written by a script kept with the layers. The Client ID only names the application at sign-in. It is not a secret.
 

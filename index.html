@@ -22,6 +22,23 @@
   .panel { background: var(--paper); padding: 8px 10px; min-height: 0; display: flex; flex-direction: column; }
   .panel h2 { font-size: 14px; font-weight: 600; margin: 0 0 1px 0; }
   .note { font-size: 12px; color: var(--muted); margin: 0 0 6px 0; }
+  /* The flag of a country: a small circle with a thin grey ring. */
+  img.flag { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #cfcfca; object-fit: cover; flex: none; vertical-align: -4px;
+             margin-right: 6px; background: #d9d9d9; }
+  header img.flag { margin-right: 8px; border-color: #8a8a86; }
+  /* The numbers of the country that the cards do not hold: the two sets side by side and the change. */
+  table.summary { border-collapse: collapse; width: 100%; font-size: 12px; }
+  table.summary th, table.summary td { padding: 2px 0 2px 8px; text-align: right; font-weight: 400; white-space: nowrap; }
+  table.summary thead th { color: var(--muted); border-bottom: 1px solid var(--line); }
+  table.summary tbody th { text-align: left; padding-left: 0; color: var(--muted); }
+  table.summary td { font-weight: 600; }
+  table.summary td.change { font-weight: 400; }
+  /* The details of the selected region, with the table of the popup of its layer. */
+  #feature, #feature .esri-widget { background: transparent; font-family: inherit; }
+  #feature .esri-feature, #feature .esri-feature__main-container, #feature .esri-feature-content, #feature .esri-feature__content-element { padding: 0; margin: 0; }
+  #feature td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+  #feature p { margin: 8px 0 3px 0 !important; }
+  #details-panel { overflow-y: auto; }
   .fade { opacity: 0; transition: opacity 0.5s ease; }
   .fade.ready { opacity: 1; }
 
@@ -74,15 +91,6 @@
   #map.hand, #map.hand .esri-view-root, #map.hand .esri-view-surface, #map.hand canvas { cursor: pointer !important; }
   /* The map keeps a thin grey ring when it has the keyboard, in place of the blue one. */
   #map .esri-view-surface:focus::after, #map .esri-view-surface--inset-outline:focus::after { outline: 1px solid #b9b9b4 !important; }
-  /* The popup: white at 75%, a light blur, a hairline in place of the shadow, and small. */
-  #map .esri-popup .esri-popup__main-container.esri-widget { background: rgba(255, 255, 255, 0.75) !important; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
-    box-shadow: 0 0 0 1px rgba(34, 34, 34, 0.18) !important; width: 290px !important; max-width: 290px !important; max-height: 52% !important; font-size: 12px; }
-  #map .esri-popup, #map .esri-popup__main-container {
-    --calcite-color-foreground-1: transparent; --calcite-color-foreground-2: rgba(255, 255, 255, 0.35); --calcite-color-background: transparent;
-    --calcite-panel-background-color: transparent; --calcite-flow-item-background-color: transparent; --calcite-panel-header-background-color: transparent;
-    --calcite-action-background-color: transparent; --calcite-font-size--1: 12px; --calcite-font-size-0: 13px; }
-  #map .esri-popup__pointer-direction, #map .esri-popup__pointer { display: none; }
-  #map .esri-features, #map .esri-feature, #map .esri-features__container { background: transparent !important; }
   #progress { position: absolute; top: 0; left: 0; right: 0; height: 2px; overflow: hidden; opacity: 0; transition: opacity 0.4s ease;
               pointer-events: none; z-index: 2; }
   #progress::before { content: ""; position: absolute; top: 0; bottom: 0; width: 30%; background: #8a8a86;
@@ -102,9 +110,10 @@
   button.clear { font: inherit; font-size: 15px; line-height: 1; border: 0; background: transparent; color: var(--ink); cursor: pointer;
                  padding: 2px 6px; border-radius: 3px; }
   button.clear:hover, button.clear:focus-visible { background: #e6e6e3; outline: 1px solid var(--ink); }
-  header button.clear { color: #fff; margin-left: 4px; visibility: hidden; }
-  header button.clear.on { visibility: visible; }
-  header button.clear:hover { background: #4a4a4a; outline-color: #fff; }
+  /* The way back from one country to all of them. */
+  header button.clear { color: #fff; margin-left: 8px; display: none; font-size: 12.5px; border: 1px solid #8a8a86; padding: 4px 9px 4px 7px; }
+  header button.clear.on { display: block; }
+  header button.clear:hover, header button.clear:focus-visible { background: #fff; color: var(--ink); outline: none; }
   .about { flex: none; font-size: 12px; color: var(--muted); line-height: 1.35; }
   .about p { margin: 0 0 3px 0; }
   #gate { position: fixed; inset: 0; background: var(--back); display: none; align-items: center; justify-content: center; z-index: 10;
@@ -121,8 +130,9 @@
 <header>
   <h1 id="title">Country summary: 2017 vs 2024 regions</h1>
   <label for="country">Country</label>
+  <span id="country-flag"></span>
   <select id="country"><option value="">All countries</option></select>
-  <button class="clear" id="clear-country" title="Clear the country" aria-label="Clear the country">&times;</button>
+  <button class="clear" id="clear-country" type="button"></button>
 </header>
 <main>
   <section>
@@ -130,6 +140,10 @@
       <div class="tile first"><div class="top" id="t1-top"></div><div class="value" id="t1-value"></div><div class="bottom" id="t1-bottom"></div></div>
       <div class="tile"><div class="top" id="t2-top"></div><div class="value" id="t2-value"></div><div class="bottom" id="t2-bottom"></div></div>
       <div class="tile"><div class="top" id="t3-top"></div><div class="value" id="t3-value"></div><div class="bottom" id="t3-bottom"></div></div>
+    </div>
+    <div class="panel fade" id="summary-panel" style="flex: none;">
+      <h2 id="place"></h2>
+      <table class="summary" id="summary"></table>
     </div>
     <div class="panel fade" id="countries-panel" style="flex: 1.1;">
       <h2>Countries</h2><p class="note">By people reassigned.</p>
@@ -160,9 +174,14 @@
       <h2>Largest regions</h2><p class="note">People, top 12.</p>
       <svg id="largest" role="list" aria-label="Twelve largest 2024 regions by people"></svg>
     </div>
-    <div class="panel fade" id="regions-panel" style="flex: 1.1;">
+    <div class="panel fade" id="regions-panel" style="flex: 1;">
       <h2>Regions</h2><p class="note">Top 100 by people.</p>
       <ol class="rows" id="regions"></ol>
+    </div>
+    <div class="panel fade ready" id="details-panel" style="flex: 1.1;">
+      <p class="note" id="empty" style="margin: 0;"></p>
+      <h2 id="chosen-name" style="display: none;"></h2>
+      <div id="feature"></div>
     </div>
   </section>
 </main>
@@ -185,6 +204,10 @@
   const toRegionCode = Object.fromEntries(Object.entries(config.same_place).map(([region, country]) => [country, region]));
   const regionCode = iso => toRegionCode[iso] || iso;      // code of a country in the layer of regions
   const countryCode = iso => config.same_place[iso] || iso; // and back
+  // The flag of a country, by the code of the country summary. A code with no flag has a grey file.
+  const flag = (code, lazy) => `<img class="flag" src="flags/${encodeURIComponent(code || "none")}.svg" alt=""${lazy ? ' loading="lazy"' : ""} onerror="this.onerror=null;this.src='flags/none.svg'">`;
+  $("clear-country").innerHTML = `&times;&nbsp; ${escape(config.boundaries.show_all)}`;
+  $("empty").textContent = config.boundaries.empty;
   document.title = config.title;
   $("title").textContent = config.title;
   $("key-old").textContent = config.names[0];
@@ -195,9 +218,9 @@
                     : `<div><i class="line" style="border-color:${color};"></i>${escape(label)}</div>`).join("");
 
   require(["esri/WebMap", "esri/views/MapView", "esri/Viewpoint", "esri/geometry/Point", "esri/layers/FeatureLayer",
-           "esri/layers/support/FeatureFilter", "esri/layers/support/FeatureEffect", "esri/identity/OAuthInfo",
+           "esri/layers/support/FeatureFilter", "esri/layers/support/FeatureEffect", "esri/widgets/Feature", "esri/identity/OAuthInfo",
            "esri/identity/IdentityManager", "esri/core/reactiveUtils"],
-  async (WebMap, MapView, Viewpoint, Point, FeatureLayer, FeatureFilter, FeatureEffect, OAuthInfo, esriId, reactiveUtils) => {
+  async (WebMap, MapView, Viewpoint, Point, FeatureLayer, FeatureFilter, FeatureEffect, Feature, OAuthInfo, esriId, reactiveUtils) => {
     // Sign in with the OAuth application of the scripts. The layers are shared with the owner only.
     // On its own, the page goes to the sign-in of ArcGIS Online and comes back. Inside another page, such as the app, that
     // sign-in cannot be shown, so a button opens it in a small window.
@@ -251,9 +274,17 @@
       ],
     });
     await view.when();
-    // The popup opens only for a selected region, in the bottom right corner of the map, and does not move the map.
-    view.popup = { dockEnabled: true, dockOptions: { buttonEnabled: false, breakpoint: false, position: "bottom-right" },
-                   highlightEnabled: false, collapseEnabled: false, visibleElements: { actionBar: false, collapseButton: false } };
+    // The details of a selected region are shown beside the map, with the table of the popup of its layer. No popup opens.
+    const feature = new Feature({ container: "feature", view, visibleElements: { title: false, lastEditedInfo: false } });
+    function details(graphic) {
+      feature.graphic = graphic || null;
+      $("empty").style.display = graphic ? "none" : "";
+      $("chosen-name").style.display = graphic ? "" : "none";
+      if (!graphic) return;
+      const row = graphic.attributes;
+      $("chosen-name").innerHTML = flag(countryCode(row.ISO)) + escape(`${row.hierid} \u00b7 ${row.country}`);
+      graphic.popupTemplate = regionLayers[0].popupTemplate;
+    }
     const home = { x: view.center.x, y: view.center.y, s: view.scale };
     const regionViews = await Promise.all(regionLayers.map(layer => view.whenLayerView(layer)));
     const countryView = await view.whenLayerView(countryLayer);
@@ -305,7 +336,7 @@
 
     // ---------------------------------------------------------------- the countries
     const countryFields = ["iso", "country", "regions_2017", "regions_2024", "people_changed", "people_2024", "n_same", "pop_med_2017",
-                           "pop_med_2024", "gini_2017", "gini_2024", "share_pct"];
+                           "pop_med_2024", "gini_2017", "gini_2024", "share_pct", "adm1_gadm20", "adm1_gadm41", "adm2_gadm20", "adm2_gadm41"];
     setBusy("countries", true);
     const boxes = new FeatureLayer({ url: config.layers.country_views });
     const answer = await boxes.queryFeatures({ where: "1=1", outFields: countryFields, returnGeometry: true,
@@ -316,7 +347,7 @@
     $("country").insertAdjacentHTML("beforeend", byName.map(row => `<option value="${escape(row.iso)}">${escape(row.country)}</option>`).join(""));
     const byChange = [...countries.values()].filter(row => row.regions_2024 > 0).sort((p, q) => (q.people_changed || 0) - (p.people_changed || 0));
     $("countries").innerHTML = byChange.map(row => `
-      <li data-iso="${escape(row.iso)}" tabindex="0" role="button"><strong>${escape(row.country)}</strong>
+      <li data-iso="${escape(row.iso)}" tabindex="0" role="button">${flag(row.iso, true)}<strong>${escape(row.country)}</strong>
       <div class="small">2017: <span class="old">${whole.format(row.regions_2017)}</span> · 2024: <span class="new">${whole.format(row.regions_2024)}</span> ·
       <strong>${one.format(row.share_pct ?? 0)}%</strong> reassigned</div></li>`).join("");
     $("countries-panel").classList.add("ready");
@@ -358,6 +389,24 @@
       set(2, config.labels.reassigned, short(changed), `${percent(changed, people)} of population`);
       set(3, config.labels.unchanged, whole.format(same), `${percent(same, regions)} of regions`);
       $("tiles").classList.add("ready");
+    }
+
+    // The numbers of the country, or of the world, that the cards do not hold.
+    const three = new Intl.NumberFormat("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+    const signed = (value, format) => (value > 0 ? "+" : value < 0 ? "\u2212" : "") + format.format(Math.abs(value));
+    function summary() {
+      const row = state.country ? countries.get(state.country) : config.boundaries.world;
+      $("place").innerHTML = (state.country ? flag(state.country) : "") + escape(row.country);
+      const line = (label, before, after, format, title) => `<tr title="${escape(title)}"><th scope="row">${escape(label)}</th><td>${format.format(before)}</td>`
+        + `<td>${format.format(after)}</td><td class="change">${signed(after - before, format)}</td></tr>`;
+      const versions = `${config.boundaries.names.old} and ${config.boundaries.names.new}`;
+      const median = row.pop_med_2017 > 0 ? `${signed(100 * (row.pop_med_2024 - row.pop_med_2017) / row.pop_med_2017, one)}%` : "";
+      $("summary").innerHTML = "<thead><tr><th></th><th>2017</th><th>2024</th><th>Change</th></tr></thead><tbody>"
+        + line("ADM1 units", row.adm1_gadm20, row.adm1_gadm41, whole, versions) + line("ADM2 units", row.adm2_gadm20, row.adm2_gadm41, whole, versions)
+        + `<tr title="People per region, LandScan 2024"><th scope="row">Median people per region</th><td>${whole.format(row.pop_med_2017)}</td>`
+        + `<td>${whole.format(row.pop_med_2024)}</td><td class="change">${median}</td></tr>`
+        + line("Gini index", row.gini_2017, row.gini_2024, three, "Gini index of people per region") + "</tbody>";
+      $("summary-panel").classList.add("ready");
     }
 
     const NS = "http://www.w3.org/2000/svg";
@@ -434,6 +483,7 @@
         bar.classList.toggle("dimmed", !!id && bar.dataset.id !== id);
       });
       $("country").value = state.country || "";
+      $("country-flag").innerHTML = state.country ? flag(state.country) : "";
       $("clear-country").classList.toggle("on", !!state.country);
       $("chip").classList.toggle("on", !!id);
       $("chip-text").textContent = id ? "Clear region" : "";
@@ -467,10 +517,10 @@
       const changed = next !== state.country;
       state.country = next;
       state.region = null;
-      view.closePopup();
+      details(null);
       const place = next ? placeOf(countries.get(next).extent, 1.25) : home;
       fly(place, `${how}: ${next ? countries.get(next).country : "All countries"}`);
-      onMap(); tiles(); marks();
+      onMap(); tiles(); marks(); summary();
       if (changed) { panels(); effectsPanel(); }
       if (next) { const row = document.querySelector(`#countries li[data-iso="${CSS.escape(next)}"]`); if (row) row.scrollIntoView({ block: "nearest" }); }
     }
@@ -480,7 +530,7 @@
       const moved = iso !== state.country && countries.has(iso);
       if (moved) state.country = iso;
       state.region = row;
-      onMap(); tiles(); marks();
+      onMap(); tiles(); marks(); summary();
       if (moved) { panels(); effectsPanel(); }
       const mine = row.hierid;
       const where = `hierid = '${quote(row.hierid)}'`;
@@ -490,9 +540,9 @@
       ]);
       if (!state.region || state.region.hierid !== mine) return;
       if (found.extent) fly(placeOf(found.extent, 2.2), `${how}: ${row.hierid}`);
-      if (whole.features.length) view.openPopup({ features: whole.features, shouldFocus: false });
+      if (whole.features.length) details(whole.features[0]);
     }
-    function clearRegion() { state.region = null; view.closePopup(); onMap(); tiles(); marks(); }
+    function clearRegion() { state.region = null; details(null); onMap(); tiles(); marks(); }
 
     $("country").addEventListener("change", event => selectCountry(event.target.value, "dropdown"));
     $("clear-country").addEventListener("click", () => selectCountry(null, "clear"));
@@ -540,7 +590,7 @@
     });
     view.on("pointer-leave", () => { moves += 1; unhover(); });
 
-    tiles(); marks(); panels();
+    tiles(); marks(); panels(); summary(); details(null);
     window.explorer = { view, state, selectCountry, selectRegion, clearRegion, countries };   // for testing
   });
 })();

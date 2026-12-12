@@ -48,7 +48,59 @@
    ]
   },
   "empty": "Click a region",
-  "sources": "Sources: CIL; GADM 2.0, 4.1; LandScan 2011, Global 2024 (ORNL); WorldClim 1.4, 2.1."
+  "sources": "Sources: CIL; GADM 2.0, 4.1; LandScan 2011, Global 2024 (ORNL); WorldClim 1.4, 2.1.",
+  "world": {
+   "country": "All countries",
+   "regions_2017": 24378,
+   "regions_2024": 24966,
+   "adm1_gadm20": 3389,
+   "adm1_gadm41": 3660,
+   "adm2_gadm20": 41878,
+   "adm2_gadm41": 47216,
+   "n_same": 14198,
+   "people_changed": 3052026027,
+   "people_2024": 8026876359,
+   "gini_2017": 0.663,
+   "gini_2024": 0.643,
+   "pop_med_2017": 144795,
+   "pop_med_2024": 149194,
+   "share_changed": 0.3802
+  },
+  "show_all": "Show all countries",
+  "names": {
+   "old": "GADM 2.0",
+   "new": "GADM 4.1"
+  },
+  "units": {
+   "ga41_1": {
+    "version": "GADM 4.1",
+    "level": 1
+   },
+   "ga41_2": {
+    "version": "GADM 4.1",
+    "level": 2
+   },
+   "ga41_3": {
+    "version": "GADM 4.1",
+    "level": 3
+   },
+   "ga20_1": {
+    "version": "GADM 2.0",
+    "level": 1
+   },
+   "ga20_2": {
+    "version": "GADM 2.0",
+    "level": 2
+   },
+   "ga20_3": {
+    "version": "GADM 2.0",
+    "level": 3
+   }
+  },
+  "labels": {
+   "reassigned": "People reassigned",
+   "unchanged": "Unchanged regions"
+  }
  },
  "portal": "https://uchicago.maps.arcgis.com",
  "client_id": "vY2YGdTXaJg4CXmM",
