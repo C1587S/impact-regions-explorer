@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Country summary: 2017 vs 2024 regions</title>
 <link rel="stylesheet" href="https://js.arcgis.com/4.34/esri/themes/light/main.css">
+<link rel="stylesheet" href="shared.css">
 <style>
   :root { --ink: #2b2b2b; --muted: #6e6e6e; --line: #e3e3e3; --paper: #ffffff; --back: #f3f3f1; --old: #E69F00; --new: #0072B2; }
   * { box-sizing: border-box; }
@@ -13,19 +14,11 @@
          display: flex; flex-direction: column; }
   header { background: var(--ink); color: #fff; display: flex; align-items: center; padding: 0 14px; height: 44px; flex: none; }
   header h1 { font-size: 19px; font-weight: 500; margin: 0; flex: 1; }
-  header label { font-size: 12px; color: #d8d8d8; margin-right: 8px; }
-  header select { font: inherit; font-size: 13px; color: #fff; background: #3a3a3a; border: 1px solid #5a5a5a; border-radius: 3px;
-                  padding: 4px 6px; max-width: 240px; cursor: pointer; }
-  header select:hover { border-color: #ffffff; }
   main { flex: 1; min-height: 0; display: grid; grid-template-columns: 27fr 46fr 27fr; gap: 6px; padding: 6px; }
   section { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
   .panel { background: var(--paper); padding: 8px 10px; min-height: 0; display: flex; flex-direction: column; }
   .panel h2 { font-size: 14px; font-weight: 600; margin: 0 0 1px 0; }
   .note { font-size: 12px; color: var(--muted); margin: 0 0 6px 0; }
-  /* The flag of a country: a small circle with a thin grey ring. */
-  img.flag { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #cfcfca; object-fit: cover; flex: none; vertical-align: -4px;
-             margin-right: 6px; background: #d9d9d9; }
-  header img.flag { margin-right: 8px; border-color: #8a8a86; }
   /* The numbers of the country that the cards do not hold: the two sets side by side and the change. */
   table.summary { border-collapse: collapse; width: 100%; font-size: 12px; }
   table.summary th, table.summary td { padding: 2px 0 2px 8px; text-align: right; font-weight: 400; white-space: nowrap; }
@@ -110,10 +103,6 @@
   button.clear { font: inherit; font-size: 15px; line-height: 1; border: 0; background: transparent; color: var(--ink); cursor: pointer;
                  padding: 2px 6px; border-radius: 3px; }
   button.clear:hover, button.clear:focus-visible { background: #e6e6e3; outline: 1px solid var(--ink); }
-  /* The way back from one country to all of them. */
-  header button.clear { color: #fff; margin-left: 8px; display: none; font-size: 12.5px; border: 1px solid #8a8a86; padding: 4px 9px 4px 7px; }
-  header button.clear.on { display: block; }
-  header button.clear:hover, header button.clear:focus-visible { background: #fff; color: var(--ink); outline: none; }
   .about { flex: none; font-size: 12px; color: var(--muted); line-height: 1.35; }
   .about p { margin: 0 0 3px 0; }
   #gate { position: fixed; inset: 0; background: var(--back); display: none; align-items: center; justify-content: center; z-index: 10;
@@ -129,10 +118,8 @@
 <body>
 <header>
   <h1 id="title">Country summary: 2017 vs 2024 regions</h1>
-  <label for="country">Country</label>
-  <span id="country-flag"></span>
-  <select id="country"><option value="">All countries</option></select>
-  <button class="clear" id="clear-country" type="button"></button>
+  <div id="search"></div>
+  <button class="show-all" id="clear-country" type="button"></button>
 </header>
 <main>
   <section>
@@ -188,6 +175,7 @@
 <div id="gate"><span id="gate-text">Signing in to ArcGIS Online</span><button id="sign-in" type="button">Sign in to ArcGIS Online</button></div>
 <script src="https://js.arcgis.com/4.34/"></script>
 <script src="effects.js"></script>
+<script src="search.js"></script>
 <script>
 // Country explorer: a country and a region can be selected from the dropdown, the lists, the bars and the map.
 // Every move of the map between places is one fly of a fixed length, drawn frame by frame here, so that it
@@ -218,9 +206,9 @@
                     : `<div><i class="line" style="border-color:${color};"></i>${escape(label)}</div>`).join("");
 
   require(["esri/WebMap", "esri/views/MapView", "esri/Viewpoint", "esri/geometry/Point", "esri/layers/FeatureLayer",
-           "esri/layers/support/FeatureFilter", "esri/layers/support/FeatureEffect", "esri/widgets/Feature", "esri/identity/OAuthInfo",
+           "esri/layers/support/FeatureFilter", "esri/layers/support/FeatureEffect", "esri/widgets/Feature", "esri/Graphic", "esri/identity/OAuthInfo",
            "esri/identity/IdentityManager", "esri/core/reactiveUtils"],
-  async (WebMap, MapView, Viewpoint, Point, FeatureLayer, FeatureFilter, FeatureEffect, Feature, OAuthInfo, esriId, reactiveUtils) => {
+  async (WebMap, MapView, Viewpoint, Point, FeatureLayer, FeatureFilter, FeatureEffect, Feature, Graphic, OAuthInfo, esriId, reactiveUtils) => {
     // Sign in with the OAuth application of the scripts. The layers are shared with the owner only.
     // On its own, the page goes to the sign-in of ArcGIS Online and comes back. Inside another page, such as the app, that
     // sign-in cannot be shown, so a button opens it in a small window.
@@ -343,8 +331,6 @@
                                                outSpatialReference: view.spatialReference, num: 2000 });
     const countries = new Map(answer.features.map(feature => [feature.attributes.iso, { ...feature.attributes, extent: feature.geometry.extent }]));
     setBusy("countries", false);
-    const byName = [...countries.values()].sort((p, q) => p.country.localeCompare(q.country));
-    $("country").insertAdjacentHTML("beforeend", byName.map(row => `<option value="${escape(row.iso)}">${escape(row.country)}</option>`).join(""));
     const byChange = [...countries.values()].filter(row => row.regions_2024 > 0).sort((p, q) => (q.people_changed || 0) - (p.people_changed || 0));
     $("countries").innerHTML = byChange.map(row => `
       <li data-iso="${escape(row.iso)}" tabindex="0" role="button">${flag(row.iso, true)}<strong>${escape(row.country)}</strong>
@@ -482,8 +468,6 @@
         bar.classList.toggle("selected", bar.dataset.id === id);
         bar.classList.toggle("dimmed", !!id && bar.dataset.id !== id);
       });
-      $("country").value = state.country || "";
-      $("country-flag").innerHTML = state.country ? flag(state.country) : "";
       $("clear-country").classList.toggle("on", !!state.country);
       $("chip").classList.toggle("on", !!id);
       $("chip-text").textContent = id ? "Clear region" : "";
@@ -518,6 +502,7 @@
       state.country = next;
       state.region = null;
       details(null);
+      search.clear();
       const place = next ? placeOf(countries.get(next).extent, 1.25) : home;
       fly(place, `${how}: ${next ? countries.get(next).country : "All countries"}`);
       onMap(); tiles(); marks(); summary();
@@ -544,7 +529,18 @@
     }
     function clearRegion() { state.region = null; details(null); onMap(); tiles(); marks(); }
 
-    $("country").addEventListener("change", event => selectCountry(event.target.value, "dropdown"));
+    // The search, which every page shares. A 2024 region that is found is selected as from the list. A 2017 region or
+    // an admin unit is flown to and marked.
+    const search = window.regionSearch({
+      host: $("search"), config, view, FeatureLayer, Graphic, countries, goTo: extent => fly(placeOf(extent, 2.2), "search"),
+      onCountry: iso => selectCountry(iso, "search"),
+      onRegion: (key, hierid) => {
+        if (key !== "new") return false;
+        regionLayers[0].queryFeatures({ where: `hierid = '${quote(hierid)}'`, outFields: regionFields, returnGeometry: false, num: 1 })
+          .then(found => { if (found.features.length && !(state.region && state.region.hierid === hierid)) selectRegion(found.features[0].attributes, "search"); });
+        return true;
+      },
+    });
     $("clear-country").addEventListener("click", () => selectCountry(null, "clear"));
     $("clear-region").addEventListener("click", clearRegion);
     const press = (element, handler) => {

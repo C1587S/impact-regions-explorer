@@ -1,0 +1,33 @@
+/* What every page shares: the flag of a country, the search of the header with its results, and the way back
+   from one country to all of them. */
+
+/* The flag of a country: a small circle with a thin grey ring. */
+img.flag { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #cfcfca; object-fit: cover; flex: none; vertical-align: -4px;
+           margin-right: 6px; background: #d9d9d9; }
+header img.flag { border-color: #8a8a86; }
+
+/* The header: the title, then the search and the way back to all countries. */
+header { position: relative; z-index: 5; }
+header h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The search: one box, and its results in groups under it. */
+.search { position: relative; width: 290px; flex: none; }
+.search input { width: 100%; font: inherit; font-size: 13px; color: #fff; background: #3a3a3a; border: 1px solid #5a5a5a; border-radius: 3px;
+                padding: 5px 8px; outline: none; }
+.search input::placeholder { color: #b5b5b0; }
+.search input:hover, .search input:focus { border-color: #ffffff; }
+.search .results { display: none; position: absolute; top: 34px; right: 0; width: 340px; max-height: 70vh; overflow-y: auto; background: #ffffff;
+                   color: #2b2b2b; border: 1px solid #c9c9c4; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14); padding: 3px 0; font-size: 13px; }
+.search .results.on { display: block; }
+.search .results h3 { font-size: 11px; font-weight: 400; color: #6e6e6e; text-transform: uppercase; letter-spacing: 0.06em; margin: 0; padding: 6px 10px 2px 10px; }
+.search .results .hit { display: flex; align-items: center; padding: 4px 10px; cursor: pointer; line-height: 1.25; outline: 1px solid transparent; outline-offset: -1px;
+                        overflow-wrap: anywhere; }
+.search .results .hit:hover, .search .results .hit.active { background: #f1f1ee; outline-color: #2b2b2b; }
+.search .results .hit small { display: block; font-size: 11.5px; color: #6e6e6e; }
+.search .results .none { padding: 6px 10px; margin: 0; font-size: 12px; color: #6e6e6e; }
+
+/* The way back from one country to all of them, beside the search. */
+button.show-all { display: none; font: inherit; font-size: 12.5px; line-height: 1; color: #fff; background: transparent; border: 1px solid #8a8a86;
+                  border-radius: 3px; padding: 5px 9px 5px 7px; margin-left: 8px; cursor: pointer; white-space: nowrap; flex: none; }
+button.show-all.on { display: block; }
+button.show-all:hover, button.show-all:focus-visible { background: #fff; color: #2b2b2b; outline: none; }

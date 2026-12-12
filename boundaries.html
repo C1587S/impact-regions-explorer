@@ -5,45 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Region boundaries: 2017 vs 2024 regions</title>
 <link rel="stylesheet" href="https://js.arcgis.com/4.34/esri/themes/light/main.css">
+<link rel="stylesheet" href="shared.css">
 <style>
   :root { --ink: #2b2b2b; --muted: #6e6e6e; --line: #e3e3e3; --paper: #ffffff; --back: #f3f3f1; }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body { font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--back); font-size: 13px;
          display: flex; flex-direction: column; }
-  header { background: var(--ink); color: #fff; display: flex; align-items: center; padding: 0 14px; height: 44px; flex: none; position: relative; z-index: 5; }
-  header h1 { font-size: 19px; font-weight: 500; margin: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 6px; padding: 6px; }
-  section { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
+  header { background: var(--ink); color: #fff; display: flex; align-items: center; padding: 0 14px; height: 44px; flex: none; }
+  header h1 { font-size: 19px; font-weight: 500; margin: 0; flex: 1; }
+  /* The column at the right takes a width of its own, which a drag of its left edge changes. */
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--side, 300px); gap: 6px; padding: 6px; }
+  section { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; position: relative; }
+  #resize { position: absolute; left: -6px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 3; }
+  #resize:hover, #resize.on { background: #c9c9c4; }
   .panel { background: var(--paper); padding: 7px 9px; min-height: 0; }
   .note { font-size: 12px; color: var(--muted); margin: 0; line-height: 1.3; }
-  /* The flag of a country: a small circle with a thin grey ring. */
-  img.flag { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #cfcfca; object-fit: cover; flex: none; vertical-align: -4px;
-             margin-right: 6px; background: #d9d9d9; }
-
-  /* The search: one box, and its results in groups under it. */
-  .search { position: relative; width: 290px; flex: none; }
-  .search input { width: 100%; font: inherit; font-size: 13px; color: #fff; background: #3a3a3a; border: 1px solid #5a5a5a; border-radius: 3px;
-                  padding: 5px 8px; outline: none; }
-  .search input::placeholder { color: #b5b5b0; }
-  .search input:hover, .search input:focus { border-color: #ffffff; }
-  #results { display: none; position: absolute; top: 34px; right: 0; width: 330px; max-height: 70vh; overflow-y: auto; background: var(--paper);
-             color: var(--ink); border: 1px solid #c9c9c4; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14); padding: 3px 0; }
-  #results.on { display: block; }
-  #results h3 { font-size: 11px; font-weight: 400; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 0; padding: 6px 10px 2px 10px; }
-  #results .hit { display: flex; align-items: center; padding: 4px 10px; cursor: pointer; line-height: 1.25; outline: 1px solid transparent; outline-offset: -1px; }
-  #results .hit:hover, #results .hit.active { background: #f1f1ee; outline-color: var(--ink); }
-  #results .hit small { display: block; font-size: 11.5px; color: var(--muted); }
-  #results .none { padding: 6px 10px; }
-
   /* The list of layers: one row per layer, with a tick box, a short sample of its line and its name. */
   .rows { display: flex; flex-direction: column; }
-  label.row { display: flex; align-items: center; gap: 5px; height: 21px; font-size: 12px; cursor: pointer; white-space: nowrap;
+  label.row { display: flex; align-items: center; gap: 5px; min-height: 21px; font-size: 12px; cursor: pointer; line-height: 1.25;
               padding: 0 3px; margin: 0 -3px; border-radius: 2px; }
   label.row:hover { background: #f6f6f4; }
   label.row input { margin: 0; width: 13px; height: 13px; accent-color: var(--ink); cursor: pointer; flex: none; }
   label.row svg { flex: none; }
-  label.row span { overflow: hidden; text-overflow: ellipsis; }
+  label.row span { overflow-wrap: anywhere; }
   /* A layer that the map does not draw at its scale has a grey name. */
   label.row.out span { color: #a3a39e; }
   details.admin { margin-top: 3px; border-top: 1px solid var(--line); padding-top: 3px; }
@@ -57,7 +42,7 @@
 
   /* The summary of the country, or of the world: the two sets side by side and the change. */
   h2.place { font-size: 13.5px; font-weight: 600; margin: 0 0 4px 0; line-height: 1.3; }
-  table.summary { border-collapse: collapse; width: 100%; font-size: 11.5px; }
+  table.summary { border-collapse: collapse; width: 100%; font-size: 12px; }
   table.summary th, table.summary td { padding: 2px 0 2px 6px; text-align: right; font-weight: 400; white-space: nowrap; }
   table.summary thead th { color: var(--muted); border-bottom: 1px solid var(--line); }
   table.summary tbody th { text-align: left; padding-left: 0; color: var(--muted); white-space: normal; }
@@ -98,7 +83,6 @@
   #feature table { table-layout: auto; width: 100% !important; }
   #feature td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
   #feature td:first-child { padding-right: 8px !important; }
-  #feature td:last-child { max-width: 118px; }
   #feature p { margin: 8px 0 3px 0 !important; }
 
   /* Map */
@@ -111,11 +95,6 @@
   #map .esri-swipe__handle { width: 22px !important; height: 22px !important; border-radius: 50% !important; background: #ffffff !important;
                              border: 1.5px solid #4d4d4d !important; box-shadow: none !important; }
   #map .esri-swipe__handle-icon, #map .esri-swipe__handle calcite-icon { display: none !important; }
-  /* The way back from one country to all of them. */
-  #show-all { display: none; position: absolute; top: 10px; right: 10px; z-index: 2; font: inherit; font-size: 12.5px; color: var(--ink);
-              background: var(--paper); border: 1px solid var(--ink); border-radius: 3px; padding: 5px 10px 5px 8px; cursor: pointer; }
-  #show-all.on { display: block; }
-  #show-all:hover, #show-all:focus-visible { background: var(--ink); color: #fff; }
   #progress { position: absolute; top: 0; left: 0; right: 0; height: 2px; overflow: hidden; opacity: 0; transition: opacity 0.4s ease;
               pointer-events: none; z-index: 2; }
   #progress::before { content: ""; position: absolute; top: 0; bottom: 0; width: 30%; background: #8a8a86; animation: slide 1.3s ease-in-out infinite; }
@@ -136,21 +115,19 @@
 <body>
 <header>
   <h1 id="title">Region boundaries: 2017 vs 2024 regions</h1>
-  <div class="search">
-    <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Country, region id or admin unit" aria-label="Search">
-    <div id="results" role="listbox"></div>
-  </div>
+  <div id="search"></div>
+  <button class="show-all" id="show-all" type="button"></button>
 </header>
 <main>
   <section>
     <div id="frame">
       <div id="map"></div>
-      <button id="show-all" type="button"></button>
       <div id="progress"></div><div id="loading">Loading regions</div>
     </div>
     <div class="panel about" id="about"></div>
   </section>
   <section>
+    <div id="resize" role="separator" aria-orientation="vertical" title="Drag to change the width"></div>
     <div class="panel" id="layers-panel">
       <div class="rows" id="layers"></div>
       <details class="admin" id="admin"><summary><span id="admin-label"></span><small id="admin-count"></small></summary><div class="rows" id="admin-layers"></div></details>
@@ -176,6 +153,7 @@
 </main>
 <div id="gate"><span id="gate-text">Signing in to ArcGIS Online</span><button id="sign-in" type="button">Sign in to ArcGIS Online</button></div>
 <script src="https://js.arcgis.com/4.34/"></script>
+<script src="search.js"></script>
 <script>
 // Region boundaries: the two sets of regions with a swipe between them, the country borders over both, the admin
 // units of GADM 2.0 and GADM 4.1 as layers that can be switched on, a search of countries, regions and units, the
@@ -191,7 +169,24 @@
   const flag = code => `<img class="flag" src="flags/${encodeURIComponent(code || "none")}.svg" alt="" onerror="this.onerror=null;this.src='flags/none.svg'">`;
   document.title = page.title;
   $("title").textContent = page.title;
-  $("about").innerHTML = [page.caption, page.sources].map(line => `<p>${escape(line)}</p>`).join("");
+  $("about").innerHTML = [page.caption, page.inputs, page.sources].map(line => `<p>${escape(line)}</p>`).join("");
+  // The width of the column at the right, as it was left the last time.
+  const side = { least: 240, most: 560, key: "boundaries-side" };
+  const setSide = width => document.querySelector("main").style.setProperty("--side", `${Math.max(side.least, Math.min(side.most, width))}px`);
+  if (Number(localStorage.getItem(side.key))) setSide(Number(localStorage.getItem(side.key)));
+  $("resize").addEventListener("pointerdown", down => {
+    down.preventDefault();
+    $("resize").classList.add("on");
+    $("resize").setPointerCapture(down.pointerId);
+    const move = event => setSide(document.querySelector("main").getBoundingClientRect().right - 6 - event.clientX);
+    const up = () => {
+      $("resize").classList.remove("on");
+      $("resize").removeEventListener("pointermove", move);
+      localStorage.setItem(side.key, String(parseInt(getComputedStyle(document.querySelector("main")).getPropertyValue("--side"), 10) || 300));
+    };
+    $("resize").addEventListener("pointermove", move);
+    $("resize").addEventListener("pointerup", up, { once: true });
+  });
   $("empty").textContent = page.empty;
   $("admin-label").textContent = page.admin.label;
   $("show-all").innerHTML = `&times;&nbsp; ${escape(page.show_all)}`;
@@ -299,8 +294,6 @@
       where: "1=1", outFields: ["*"], returnGeometry: true, outSpatialReference: view.spatialReference, num: 2000 });
     setBusy("countries", false);
     const countries = new Map(boxes.features.map(feature => [feature.attributes.iso, { ...feature.attributes, extent: feature.geometry.extent }]));
-    const names = [...countries.values()].map(row => ({ iso: row.iso, country: row.country, plain: plain(row.country) }))
-      .sort((p, q) => p.country.localeCompare(q.country));
     // A layer of GADM 2.0 has its own code for five places. The country summary has one code for each place.
     const codeOf = iso => config.same_place[iso] || iso;
     const codesOf = code => [code, ...Object.keys(config.same_place).filter(old => config.same_place[old] === code)];
@@ -426,7 +419,9 @@
       const group = find(chosen.group), full = fullOf(group);
       const answer = await full.queryFeatures({ where: `${chosen.field} = '${quote(chosen.id)}'`, outFields: ["*"], returnGeometry: true,
                                                 outSpatialReference: view.spatialReference, num: 1 });
-      if (mine !== picks || !answer.features.length) return;
+      if (mine !== picks) return;
+      // A shape that is not in the layer leaves the panel empty again.
+      if (!answer.features.length) { choose(null); return; }
       const found = answer.features[0], row = found.attributes;
       const set = Object.values(sets).find(one => one.group === chosen.group);
       $("chosen-name").innerHTML = flag(codeOf(row.ISO)) + escape(set ? `${row.hierid} · ${row.country}` : `${row.name} · ${nameOf(row.ISO)}`);
@@ -440,10 +435,10 @@
           .then(units => {
             if (mine !== picks || !units.features.length) return;
             const lines = units.features[0].attributes;
-            const line = (label, value) => (value ? `<tr><td>${escape(label)}</td><td>${escape(value)}</td></tr>` : "");
+            const line = (label, value) => { const text = String(value ?? "").trim(); return text && text !== "None" ? `<tr><td>${escape(label)}</td><td>${escape(text)}</td></tr>` : ""; };
             $("lineage").innerHTML = `<p class="label">${escape(page.admin.label)}</p><table>` + line("Name", lines.name)
               + line(page.names.old, lines.units_20) + line(page.names.new, lines.units_41)
-              + (lines.flag ? `<tr class="flagged"><td colspan="2">\u25b2 ${escape(lines.flag)}</td></tr>` : "") + "</table>";
+              + (String(lines.flag ?? "").trim() && lines.flag !== "None" ? `<tr class="flagged"><td colspan="2">\u25b2 ${escape(lines.flag)}</td></tr>` : "") + "</table>";
           }).catch(() => null);
       } else {
         // The name of the unit with its type, and the units above it.
@@ -532,79 +527,16 @@
     });
     view.on("pointer-leave", () => { moves += 1; unhover(); });
 
-    // ---------------------------------------------------------------- the search
-    // Results come in groups, each with at most six lines and no line twice: the countries by name, the regions of
-    // each set by their id, and the admin units by name. A region has no name of its own.
-    const MOST = 6;
-    let asked = 0, hits = [], active = -1;
-    const box = $("results"), input = $("q");
-    function show(groups, pending) {
-      hits = groups.flatMap(group => group.rows);
-      active = -1;
-      let number = 0;
-      box.innerHTML = groups.filter(group => group.rows.length).map(group => `<h3>${escape(group.title)}</h3>` + group.rows.map(row =>
-        `<div class="hit" role="option" data-n="${number++}">${row.flag ? flag(row.flag) : ""}<div>${escape(row.label)}${row.sub ? `<small>${escape(row.sub)}</small>` : ""}</div></div>`).join("")).join("")
-        || `<p class="note none">${pending ? "Searching" : "No results"}</p>`;
-      box.classList.add("on");
-    }
-    const hide = () => { box.classList.remove("on"); active = -1; };
-    async function search(text) {
-      const mine = ++asked, wanted = plain(text.trim());
-      if (wanted.length < 2) return hide();
-      const first = names.filter(row => row.plain.startsWith(wanted) || row.iso.toLowerCase() === wanted);
-      const rest = names.filter(row => !first.includes(row) && row.plain.includes(wanted));
-      const groups = [{ title: "Countries", rows: [...first, ...rest].slice(0, MOST).map(row => ({ label: row.country, flag: row.iso, pick: () => focus(row.iso) })) }];
-      show(groups, true);
-      // The regions by their id or their name, and the units by their name. A name is found with or without its accents.
-      const upper = quote(text.trim().toUpperCase()), lower = quote(wanted);
-      const [regions, units] = await Promise.all([
-        tables.region_units.queryFeatures({ where: `UPPER(hierid) LIKE '${upper}%' OR name_plain LIKE '${lower}%'`, outFields: ["regions_set", "hierid", "iso", "name"],
-                                            returnGeometry: false, orderByFields: ["regions_set DESC", "hierid"], num: 200 }),
-        tables.admin_names.queryFeatures({ where: `name_plain LIKE '${lower}%' OR name_drop LIKE '${lower}%'`, outFields: ["*"], returnGeometry: false,
-                                           orderByFields: ["level_", "name_plain", "version DESC"], num: 60 }),
-      ]).catch(() => [{ features: [] }, { features: [] }]);
-      if (mine !== asked) return;
-      const found = Object.values(sets).reverse().map(set => ({
-        title: set.name, rows: regions.features.map(row => row.attributes).filter(row => row.regions_set === set.name.slice(0, 4)).slice(0, MOST).map(row => ({
-          label: row.name && plain(row.name) !== plain(row.hierid) ? `${row.hierid} \u00b7 ${row.name}` : row.hierid, sub: nameOf(row.iso), pick: () => pickRegion(set.key, row.hierid, true) })),
-      }));
-      // A unit with the same name, country and level in both versions of GADM is one line, which leads to the newer one.
-      const seen = new Map(), order = [];
-      // The table names the level of a unit level_, since level is a reserved word there.
-      units.features.map(row => ({ ...row.attributes, level: row.attributes.level_ })).forEach(unit => {
-        const keys = [unit.name_plain, unit.name_drop].map(name => `${name}|${unit.iso}|${unit.level}|${plain(unit.adm1)}`);
-        const known = keys.map(key => seen.get(key)).find(Boolean);
-        if (known) { if (!known.versions.includes(unit.version)) known.versions.push(unit.version); return; }
-        const fresh = { ...unit, versions: [unit.version] };
-        keys.forEach(key => seen.set(key, fresh));
-        order.push(fresh);
-      });
-      const unitRows = order.slice(0, MOST).map(unit => ({
-        label: typed(unit), sub: `Level ${unit.level} \u00b7 ${[unit.adm1, unit.adm2, nameOf(unit.iso)].filter(Boolean).join(", ")} \u00b7 GADM ${unit.versions.join(", ")}`,
-        pick: () => choose({ group: groupOf(unit.version, unit.level), field: "unit_id", id: unit.unit_id }, true) }));
-      show([...groups, ...found, { title: page.admin.label, rows: unitRows }], false);
-    }
-    let wait = 0;
-    input.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(() => search(input.value), 220); });
-    input.addEventListener("focus", () => { if (input.value.trim().length >= 2) search(input.value); });
-    const pick = number => { const hit = hits[number]; if (!hit) return; hide(); input.blur(); hit.pick(); };
-    box.addEventListener("mousedown", event => { const line = event.target.closest(".hit"); if (line) { event.preventDefault(); pick(Number(line.dataset.n)); } });
-    input.addEventListener("keydown", event => {
-      if (event.key === "Escape") return hide();
-      if (event.key === "Enter") return pick(Math.max(active, 0));
-      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-      event.preventDefault();
-      if (!hits.length) return;
-      active = (active + (event.key === "ArrowDown" ? 1 : -1) + hits.length) % hits.length;
-      box.querySelectorAll(".hit").forEach(line => line.classList.toggle("active", Number(line.dataset.n) === active));
-      const line = box.querySelector(".hit.active");
-      if (line) line.scrollIntoView({ block: "nearest" });
+    // ---------------------------------------------------------------- the search, which every page shares
+    window.regionSearch({
+      host: $("search"), config, view, FeatureLayer, Graphic, countries, goTo: extent => fly(placeOf(extent, 150000)),
+      onCountry: iso => focus(iso), onRegion: (key, hierid) => pickRegion(key, hierid, true),
+      onUnit: unit => choose({ group: groupOf(unit.version, unit.level), field: "unit_id", id: unit.unit_id }, true),
     });
-    document.addEventListener("mousedown", event => { if (!event.target.closest(".search")) hide(); });
 
     listState();
     summary();
-    window.boundariesPage = { view, map, state, sets, swipe, setSwipe, choose, pickRegion, focus, find, search, countries, listState };   // for testing
+    window.boundariesPage = { view, map, state, sets, swipe, setSwipe, choose, pickRegion, focus, find, countries, listState };   // for testing
   });
 })();
 </script>

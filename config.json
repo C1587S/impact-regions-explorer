@@ -49,6 +49,7 @@
   },
   "empty": "Click a region",
   "sources": "Sources: CIL; GADM 2.0, 4.1; LandScan 2011, Global 2024 (ORNL); WorldClim 1.4, 2.1.",
+  "inputs": "2017 regions: CIL impact regions 2017 (GADM 2.0, LandScan 2011, WorldClim 1.4). 2024 regions: CIL impact regions 2024 (GADM 4.1, LandScan 2024, WorldClim 2.1).",
   "world": {
    "country": "All countries",
    "regions_2017": 24378,
@@ -105,6 +106,25 @@
    "admin_names": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/cil_ir_admin_names/FeatureServer/0",
    "region_units": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/cil_ir_region_units/FeatureServer/0",
    "gadm_notes": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/cil_ir_gadm_notes/FeatureServer/0"
+  }
+ },
+ "search": {
+  "tables": {
+   "admin_names": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/cil_ir_admin_names/FeatureServer/0",
+   "region_units": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/cil_ir_region_units/FeatureServer/0",
+   "gadm_notes": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/cil_ir_gadm_notes/FeatureServer/0"
+  },
+  "regions": {
+   "old": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/ir_gadm20_ls2011_wc14_nodata_counted/FeatureServer/0",
+   "new": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/ir_gadm41_ls2024_wc21/FeatureServer/0"
+  },
+  "units": {
+   "4.1|1": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/gadm41_adm1/FeatureServer/0",
+   "4.1|2": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/gadm41_adm2/FeatureServer/0",
+   "4.1|3": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/gadm41_adm3/FeatureServer/0",
+   "2.0|1": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/gadm20_adm1/FeatureServer/0",
+   "2.0|2": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/gadm20_adm2/FeatureServer/0",
+   "2.0|3": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/gadm20_adm3/FeatureServer/0"
   }
  },
  "portal": "https://uchicago.maps.arcgis.com",
