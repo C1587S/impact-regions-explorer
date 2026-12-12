@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saving the file</title>
+<style>body { font: 13px "Helvetica Neue", Helvetica, Arial, sans-serif; color: #666666; margin: 16px; }</style>
+</head>
+<body>
+Saving the file
+<script>
+// Take a file from the page that opened this window, and save it. The app shows a page in a frame that may not
+// start a download, so the page opens this small window, which may.
+window.addEventListener("message", event => {
+  if (event.origin !== location.origin || event.source !== window.opener || !event.data || event.data.kind !== "save") return;
+  const link = Object.assign(document.createElement("a"), {
+    href: URL.createObjectURL(new Blob([event.data.text], { type: event.data.type })), download: event.data.name });
+  document.body.append(link);
+  link.click();
+  setTimeout(() => window.close(), 1500);
+});
+if (window.opener) window.opener.postMessage({ kind: "save-ready" }, location.origin);
+</script>
+</body>
+</html>

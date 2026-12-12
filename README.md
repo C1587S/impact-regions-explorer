@@ -13,6 +13,7 @@ The page is written with the ArcGIS Maps SDK for JavaScript. This repository hol
 | `map.html` | Every page of maps, by the `page` in its address: `boundaries`, `population`, `changes`, `by_country`, `differences`, `admin`. Each has the search, the list of layers, the swipe, the summary of a country and the details of a clicked region |
 | `gadm.html` | The page "GADM changes": one row per country, with the units of GADM 2.0 and GADM 4.1 and the main change |
 | `boundaries.html` | The old address of the page "Region boundaries", which leads to `map.html` |
+| `save.html` | A small window that saves a file for a page inside the app, which may not start a download itself |
 | `effects.js` | The table of the steps and the bars of the effects, which two pages share |
 | `search.js`, `shared.css` | What every page shares: the search, the sign-in, the links between pages, and the style |
 | `config.json` | The items the page reads, the OAuth Client ID, and the names, colours and classes it shows |

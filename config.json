@@ -1258,23 +1258,23 @@
   "title": "GADM changes by country: GADM 2.0 to GADM 4.1",
   "table": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/cil_ir_gadm_changes/FeatureServer/0",
   "versions": "2.0 \u2192 4.1",
-  "caption": "Units of GADM 2.0 and GADM 4.1 at ADM1 and ADM2, by country. Grey: the same number in both versions. The main change follows rules applied to the data. A row opens its country on Region boundaries.",
+  "caption": "Units of GADM 2.0 and GADM 4.1 at ADM1 and ADM2, by country. Grey: the same number in both versions. Main change: the change with the largest impact. Tags: the other changes. A row opens its country on Region boundaries.",
   "classes": [
    [
     "Level added",
-    "GADM 4.1 has a deeper admin level than GADM 2.0."
+    "GADM 4.1 has a deeper admin level than GADM 2.0. Impact: 1 for ADM1 or ADM2, 0.01 for a deeper level."
    ],
    [
     "Level removed",
-    "GADM 4.1 stops at a shallower admin level than GADM 2.0."
+    "GADM 4.1 stops at a shallower admin level than GADM 2.0. Impact: 1 for ADM1 or ADM2, 0.01 for a deeper level."
    ],
    [
     "Splits",
-    "At ADM1 or ADM2, borders are redrawn and most of the redrawn units lie inside a larger unit of GADM 2.0. Also where only the number of units rose."
+    "At ADM1 or ADM2, most of the redrawn units lie inside a larger unit of GADM 2.0, or only the number of units rose."
    ],
    [
     "Merges",
-    "At ADM1 or ADM2, borders are redrawn and most of the redrawn units hold two or more whole units of GADM 2.0. Also where only the number of units fell."
+    "At ADM1 or ADM2, most of the redrawn units hold two or more whole units of GADM 2.0, or only the number of units fell."
    ],
    [
     "Redrawn",
@@ -1282,19 +1282,19 @@
    ],
    [
     "Renames only",
-    "Levels, counts and shapes are the same. Names differ, or have the accents that the file of GADM 2.0 lost."
+    "Names differ, or have the accents that the file of GADM 2.0 lost, and nothing else differs. Names come after every other change."
    ],
    [
     "No change",
-    "No rule above applies."
+    "No change was found."
    ],
    [
     "Not in GADM 2.0",
     "The country or territory has no shape in GADM 2.0."
    ]
   ],
-  "rules_head": "The first rule that applies gives the main change.",
-  "rules_note": "Borders count as redrawn at a level when at least 2 units and 5% of the units of GADM 4.1 have no unit of GADM 2.0 with the same shape. Same shape: the shared area is at least 80% of the two together."
+  "rules_head": "Each change of a country has an impact from 0 to 1. The change with the largest impact is the main change. The others are tags in the note.",
+  "rules_note": "Impact at ADM1 or ADM2: the larger of the relative change in the number of units (the difference over the larger number) and the share of the area whose GADM 4.1 units have no unit of GADM 2.0 with the same shape (a shared area of at least 80% of the two together). Borders count as redrawn when at least 2 units and 5% of the units differ. Areas are in degrees of EPSG:4326, weighted by the cosine of the latitude."
  },
  "files": {
   "boundaries": "map.html?page=boundaries",

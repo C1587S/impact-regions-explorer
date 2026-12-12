@@ -147,11 +147,11 @@ window.signIn = async (config, esriId, OAuthInfo) => {
 //   const links = window.pageLinks(config);
 //   links.open("boundaries", { country: "COL" })   go to the page of the region boundaries and open Colombia there
 //   links.take("boundaries", parameters)            what this page was asked to open: { country, region, unit, from }
-//   links.save(file, "name.csv")                    hand a file to the reader
+//   links.save(text, "text/csv", "name.csv")        hand a file to the reader
 //
 // The app shows a page in a frame that may neither move the whole window nor start a download. So a page inside
 // the app goes to the file of the other page in its own frame, and the other page shows a way back. A file is
-// handed over through a small window of its own, which the frame may open.
+// handed over through save.html in a small window of its own, which the frame may open.
 window.pageLinks = config => {
   const KEY = "open-on-page", KEPT_MS = 120000;
   const framed = window.self !== window.top;
@@ -180,16 +180,26 @@ window.pageLinks = config => {
     button.style.display = "block";
     button.addEventListener("click", () => { location.href = config.files[from.key]; });
   }
-  function save(file, name) {
-    // A frame of the app may not start a download. A small window that it opens may.
-    const other = framed ? window.open("", "_blank", "width=420,height=160") : null;
-    const page = other ? other.document : document;
-    if (other) page.body.textContent = `Saving ${name}`;
-    const link = Object.assign(page.createElement("a"), { href: URL.createObjectURL(file), download: name });
-    page.body.append(link);
+  function save(text, type, name) {
+    if (framed) {
+      // A frame of the app may not start a download. It opens save.html in a small window, which asks for the file
+      // and saves it.
+      const other = window.open("save.html", "_blank", "width=420,height=160");
+      if (other) {
+        const hand = event => {
+          if (event.origin !== location.origin || event.source !== other || !event.data || event.data.kind !== "save-ready") return;
+          window.removeEventListener("message", hand);
+          other.postMessage({ kind: "save", text, type, name }, location.origin);
+        };
+        window.addEventListener("message", hand);
+        return;
+      }
+    }
+    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+    document.body.append(link);
     link.click();
     link.remove();
-    setTimeout(() => { URL.revokeObjectURL(link.href); if (other) other.close(); }, 1500);
+    setTimeout(() => URL.revokeObjectURL(link.href), 1500);
   }
   return { open, take, back, save };
 };

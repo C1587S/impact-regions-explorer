@@ -27,6 +27,9 @@
   table.countries td.country { white-space: nowrap; font-weight: 600; width: 1%; }
   table.countries td.main { white-space: nowrap; width: 1%; }
   table.countries td.note { color: var(--muted); font-size: var(--s); }
+  /* The other changes of a country, as small tags after its line. */
+  table.countries td.note .tag { display: inline-block; font-size: var(--xs); line-height: 1.3; color: var(--ink); border: 1px solid var(--rule); border-radius: 2px;
+                                 padding: 0 var(--g1); margin: 1px var(--g1) 1px 0; white-space: nowrap; }
   table.countries td.units .same, table.countries td.units .none { color: var(--faint); }
   table.countries td.units b { font-weight: 600; }
   table.countries tbody tr { cursor: pointer; outline: none; }
@@ -66,8 +69,9 @@
 <script src="https://js.arcgis.com/4.34/"></script>
 <script src="search.js"></script>
 <script>
-// GADM changes: one row per country, with the units of GADM 2.0 and GADM 4.1 at ADM1 and ADM2, the main change by
-// rule and one line on it. A row opens its country on the page of the region boundaries.
+// GADM changes: one row per country, with the units of GADM 2.0 and GADM 4.1 at ADM1 and ADM2, the main change, which
+// is the one with the largest impact, one line on it, and the other changes as tags. A row opens its country on the
+// page of the region boundaries.
 (async () => {
   const config = await (await fetch("config.json")).json();
   const page = config.gadm, shared = config.shared, links = window.pageLinks(config);
@@ -94,7 +98,9 @@
     const countries = new Map(named.features.map(row => [row.attributes.iso, row.attributes]));
     const order = new Map(page.classes.map(([name], number) => [name, number]));
     const rows = found.features.map(row => row.attributes).map(row => ({
-      iso: row.iso, country: (countries.get(row.iso) || row).country, main: row.main, note: row.note || "",
+      // The note holds the line of the main change and, after a tab, the other changes of the country, largest first.
+      iso: row.iso, country: (countries.get(row.iso) || row).country, main: row.main, note: String(row.note || "").split("\t")[0],
+      also: (String(row.note || "").split("\t")[1] || "").split("; ").filter(Boolean),
       adm1: [Number(row.adm1_20), Number(row.adm1_41)], adm2: [Number(row.adm2_20), Number(row.adm2_41)],
     }));
     const state = { sort: "country", down: false, classes: new Set(), country: null };
@@ -119,7 +125,8 @@
       const list = shown();
       $("rows").innerHTML = list.map(row => `<tr tabindex="0" data-iso="${escape(row.iso)}" title="Open ${escape(row.country)} on Region boundaries">`
         + `<td class="country">${flag(row.iso)}${escape(row.country)}</td><td class="units">${units(row.adm1)}</td><td class="units">${units(row.adm2)}</td>`
-        + `<td class="main">${escape(row.main)}</td><td class="note">${escape(row.note)}</td></tr>`).join("");
+        + `<td class="main">${escape(row.main)}</td><td class="note">${escape(row.note)}${row.note && row.also.length ? " " : ""}`
+        + `${row.also.map(tag => `<span class="tag">${escape(tag)}</span>`).join("")}</td></tr>`).join("");
       $("none").style.display = list.length ? "none" : "block";
       $("count").textContent = list.length === rows.length ? `${whole.format(rows.length)} countries and territories`
         : `${whole.format(list.length)} of ${whole.format(rows.length)} countries and territories`;
@@ -159,9 +166,9 @@
     // The rows that are shown, in their order, as a CSV file.
     $("download").addEventListener("click", () => {
       const cell = value => (/[",\n]/.test(String(value)) ? `"${String(value).replace(/"/g, '""')}"` : String(value));
-      const lines = [["country", "iso", "adm1_gadm20", "adm1_gadm41", "adm2_gadm20", "adm2_gadm41", "main_change", "note"],
-                     ...shown().map(row => [row.country, row.iso, ...row.adm1, ...row.adm2, row.main, row.note])];
-      links.save(new Blob(["\ufeff" + lines.map(line => line.map(cell).join(",")).join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" }), "gadm_changes_by_country.csv");
+      const lines = [["country", "iso", "adm1_gadm20", "adm1_gadm41", "adm2_gadm20", "adm2_gadm41", "main_change", "note", "other_changes"],
+                     ...shown().map(row => [row.country, row.iso, ...row.adm1, ...row.adm2, row.main, row.note, row.also.join("; ")])];
+      links.save("\ufeff" + lines.map(line => line.map(cell).join(",")).join("\r\n") + "\r\n", "text/csv;charset=utf-8", "gadm_changes_by_country.csv");
     });
 
     // The search, which every page shares. A country keeps its row alone. A region or a unit opens on the page of

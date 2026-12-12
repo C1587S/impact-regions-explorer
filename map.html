@@ -150,8 +150,11 @@
     // ---------------------------------------------------------------- the fly, as in the Country explorer
     const metresPerPixel = 0.0254 / 96;
     const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-    let flight = null, home = null;
+    // ``touched`` says that the reader, or a search, has moved the map. Until then the map keeps to the place its
+    // web map opens on when its frame changes size, since the app sizes the frame after the page has started.
+    let flight = null, home = null, touched = false;
     function fly(to) {
+      touched = true;
       if (flight) cancelAnimationFrame(flight.frame);
       const from = { x: view.center.x, y: view.center.y, s: view.scale };
       const fit = Math.hypot(to.x - from.x, to.y - from.y) / (Math.min(view.width, view.height) * metresPerPixel * 0.7);
@@ -459,9 +462,15 @@
         // The whole world, which the way back to all countries flies to.
         const world = shared.world_extent;
         home = { x: (world.xmin + world.xmax) / 2, y: (world.ymin + world.ymax) / 2, s: fitOf(world) };
+        reactiveUtils.watch(() => [view.width, view.height], () => {
+          home.s = fitOf(world);
+          const opens = cur.map.initialViewProperties && cur.map.initialViewProperties.viewpoint;
+          if (!touched && opens && opens.targetGeometry) view.goTo(opens.targetGeometry, { animate: false }).catch(() => null);
+        });
+        view.ui.container.addEventListener("click", () => { touched = true; });
         reactiveUtils.watch(() => view.updating, updating => setBusy("map", updating), { initial: true });
         reactiveUtils.watch(() => view.scale, listState);
-        ["drag", "mouse-wheel", "double-click"].forEach(name => view.on(name, () => { if (flight) { cancelAnimationFrame(flight.frame); flight = null; } }));
+        ["drag", "mouse-wheel", "double-click"].forEach(name => view.on(name, () => { touched = true; if (flight) { cancelAnimationFrame(flight.frame); flight = null; } }));
         view.on("click", clicked);
         view.on("pointer-move", moved);
         view.on("pointer-leave", () => { moves += 1; unhover(); });
@@ -494,6 +503,7 @@
       }
       // A view whose layers are not drawn at the scale of the map opens where its web map does.
       if (!first && !spec.list.some(inScale) && map.initialViewProperties && map.initialViewProperties.viewpoint) {
+        touched = true;
         view.goTo(map.initialViewProperties.viewpoint, { animate: false }).catch(() => null);
       }
       $("here").innerHTML = "";
