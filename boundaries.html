@@ -66,6 +66,20 @@
   table.summary tr.one td { text-align: right; }
   table.summary tr.rule th, table.summary tr.rule td { border-top: 1px solid var(--line); }
 
+  /* The lines on how GADM 4.1 differs from GADM 2.0 in the country. */
+  #notes { font-size: 11.5px; color: var(--muted); line-height: 1.35; margin: 5px 0 0 0; }
+  /* The admin units of a region, and the units under a click. */
+  #lineage table { border-collapse: collapse; width: 100%; font-size: 12px; line-height: 1.3; }
+  #lineage td { padding: 2px 0; vertical-align: top; overflow-wrap: anywhere; }
+  #lineage td:first-child { color: var(--muted); padding-right: 8px; white-space: nowrap; }
+  #lineage td:last-child { text-align: right; font-weight: 600; }
+  #lineage .flagged td { color: var(--ink); font-weight: 600; text-align: left; padding-top: 4px; }
+  #lineage p.label, #here p.label { margin: 8px 0 3px 0; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.06em; }
+  #chain { font-size: 12px; color: var(--muted); margin: 0 0 5px 0; }
+  #here .unit { display: block; width: 100%; text-align: left; font: inherit; font-size: 12px; border: 0; background: transparent; padding: 3px 4px; margin: 0 -4px;
+                border-radius: 2px; cursor: pointer; line-height: 1.25; outline: 1px solid transparent; outline-offset: -1px; }
+  #here .unit:hover, #here .unit:focus-visible { background: #f1f1ee; outline-color: var(--ink); }
+  #here .unit small { display: block; color: var(--muted); font-size: 11.5px; }
   /* The details of the chosen region or unit, with the table of the popup of its layer. */
   #details-panel { flex: 1; overflow-y: auto; }
   #chosen { display: none; }
@@ -145,14 +159,18 @@
     <div class="panel" id="summary-panel">
       <h2 class="place" id="place"></h2>
       <table class="summary" id="summary"></table>
+      <p id="notes"></p>
     </div>
     <div class="panel" id="details-panel">
       <p class="note" id="empty"></p>
       <div id="chosen">
         <div class="head"><h2 class="place" id="chosen-name"></h2><button class="clear" id="clear" title="Clear" aria-label="Clear">&times;</button></div>
         <p id="set"></p>
+        <p id="chain"></p>
+        <div id="lineage"></div>
         <div id="feature"></div>
       </div>
+      <div id="here"></div>
     </div>
   </section>
 </main>
@@ -288,6 +306,17 @@
     const codesOf = code => [code, ...Object.keys(config.same_place).filter(old => config.same_place[old] === code)];
     const nameOf = iso => (countries.get(codeOf(iso)) || {}).country || iso;
 
+    // The tables of names: the admin units with their type and the units above them, the admin units of each region, and
+    // the notes on GADM by country.
+    const tables = Object.fromEntries(Object.entries(page.tables).map(([key, url]) => [key, new FeatureLayer({ url })]));
+    const notes = new Map();
+    tables.gadm_notes.queryFeatures({ where: "1=1", outFields: ["iso", "note_1", "note_2", "rules"], returnGeometry: false, num: 2000 })
+      .then(found => { found.features.forEach(row => notes.set(row.attributes.iso, row.attributes)); summary(); }).catch(() => null);
+    // The name of a unit with its type, such as "Ilfov \u00b7 Judet".
+    const typed = unit => (unit.type ? `${unit.name} \u00b7 ${unit.type}` : unit.name);
+    const versionOf = group => page.units[group].version.split(" ").at(-1);
+    const groupOf = (version, level) => Object.keys(page.units).find(group => versionOf(group) === version && page.units[group].level === level);
+
     // ---------------------------------------------------------------- the list of layers
     const drawnAt = (layer, scale) => (!layer.minScale || scale <= layer.minScale) && (!layer.maxScale || scale >= layer.maxScale);
     const inScale = group => copiesOf(group).some(copy => drawnAt(copy, view.scale));
@@ -358,6 +387,10 @@
         + line("Gini index", row.gini_2017, row.gini_2024, three, "Gini index of people per region")
         + `<tr class="one rule"><th scope="row" colspan="2">${escape(page.labels.reassigned)}</th><td colspan="2">${people(row.people_changed)}${share ? ` (${share})` : ""}</td></tr>`
         + `<tr class="one"><th scope="row" colspan="2">${escape(page.labels.unchanged)}</th><td colspan="2">${same}</td></tr></tbody>`;
+      // How GADM 4.1 differs from GADM 2.0 in the country, in one or two lines written from the data.
+      const note = state.country && notes.get(state.country);
+      $("notes").textContent = note ? [note.note_1, note.note_2].filter(Boolean).join(" ") : "";
+      $("notes").title = note ? note.rules : "";
     }
 
     // ---------------------------------------------------------------- one country
@@ -399,6 +432,29 @@
       $("chosen-name").innerHTML = flag(codeOf(row.ISO)) + escape(set ? `${row.hierid} · ${row.country}` : `${row.name} · ${nameOf(row.ISO)}`);
       $("set").textContent = group.title;
       $("set").style.color = lineOf(group).color.toCss(false);
+      $("chain").textContent = "";
+      $("lineage").innerHTML = "";
+      if (set) {
+        // The admin units of each version of GADM that the region lies in.
+        tables.region_units.queryFeatures({ where: `regions_set = '${set.name.slice(0, 4)}' AND hierid = '${quote(chosen.id)}'`, outFields: ["*"], returnGeometry: false, num: 1 })
+          .then(units => {
+            if (mine !== picks || !units.features.length) return;
+            const lines = units.features[0].attributes;
+            const line = (label, value) => (value ? `<tr><td>${escape(label)}</td><td>${escape(value)}</td></tr>` : "");
+            $("lineage").innerHTML = `<p class="label">${escape(page.admin.label)}</p><table>` + line("Name", lines.name)
+              + line(page.names.old, lines.units_20) + line(page.names.new, lines.units_41)
+              + (lines.flag ? `<tr class="flagged"><td colspan="2">\u25b2 ${escape(lines.flag)}</td></tr>` : "") + "</table>";
+          }).catch(() => null);
+      } else {
+        // The name of the unit with its type, and the units above it.
+        tables.admin_names.queryFeatures({ where: `version = '${versionOf(chosen.group)}' AND unit_id = '${quote(chosen.id)}'`, outFields: ["*"], returnGeometry: false, num: 1 })
+          .then(units => {
+            if (mine !== picks || !units.features.length) return;
+            const unit = units.features[0].attributes;
+            $("chosen-name").innerHTML = flag(codeOf(row.ISO)) + escape(typed(unit));
+            $("chain").textContent = [nameOf(row.ISO), unit.adm1, unit.adm2, unit.name].filter(Boolean).join(" > ");
+          }).catch(() => null);
+      }
       found.popupTemplate = full.popupTemplate;
       feature.graphic = found;
       view.graphics.add(new Graphic({ geometry: found.geometry, symbol: {
@@ -419,10 +475,43 @@
       const found = hit.results.find(result => result.type === "graphic" && result.graphic.layer === copy);
       return found ? { key: set.key, hierid: found.graphic.attributes.hierid, graphic: found.graphic, copy } : null;
     };
+    // The admin units under a place: those of the layers that are on and drawn there. With the swipe on, a side has the
+    // units of its own version of GADM.
+    Object.keys(page.units).forEach(group => copiesOf(find(group)).forEach(copy => { copy.outFields = ["unit_id", "name", "ISO"]; }));
+    let clicks = 0;
+    async function unitsAt(event) {
+      const mine = ++clicks;
+      const side = state.swipe ? (event.x < view.width * swipe.position / 100 ? page.names.old : page.names.new) : null;
+      const groups = Object.keys(page.units).filter(group => find(group).visible && (!side || page.units[group].version === side));
+      const copies = groups.map(group => [group, copiesOf(find(group)).find(copy => drawnAt(copy, view.scale))]).filter(([, copy]) => copy);
+      $("here").innerHTML = "";
+      if (!copies.length) return [];
+      const hit = await view.hitTest(event, { include: copies.map(([, copy]) => copy) });
+      const found = copies.map(([group, copy]) => {
+        const result = hit.results.find(one => one.type === "graphic" && one.graphic.layer === copy);
+        return result ? { group, ...page.units[group], ...result.graphic.attributes } : null;
+      }).filter(Boolean).sort((p, q) => p.level - q.level);
+      if (mine !== clicks || !found.length) return found;
+      // The type of each unit comes from the table of names.
+      const where = found.map(unit => `(version = '${versionOf(unit.group)}' AND unit_id = '${quote(unit.unit_id)}')`).join(" OR ");
+      const named = await tables.admin_names.queryFeatures({ where, outFields: ["version", "unit_id", "name", "type", "adm1", "adm2"], returnGeometry: false }).catch(() => ({ features: [] }));
+      if (mine !== clicks) return found;
+      const byId = new Map(named.features.map(row => [`${row.attributes.version}|${row.attributes.unit_id}`, row.attributes]));
+      $("here").innerHTML = `<p class="label">${escape(page.admin.label)} here</p>` + found.map((unit, number) => {
+        const row = byId.get(`${versionOf(unit.group)}|${unit.unit_id}`) || unit;
+        const above = [row.adm1, row.adm2].filter(Boolean).join(" > ");
+        return `<button class="unit" type="button" data-n="${number}">${escape(typed(row))}<small>${escape(`${unit.version}, level ${unit.level}${above ? ` \u00b7 ${above}` : ""}`)}</small></button>`;
+      }).join("");
+      $("here").onclick = click => { const line = click.target.closest(".unit"); if (line) { const unit = found[Number(line.dataset.n)]; choose({ group: unit.group, field: "unit_id", id: unit.unit_id }); } };
+      return found;
+    }
     view.on("click", async event => {
-      const found = await under(event);
+      const [found, units] = await Promise.all([under(event), unitsAt(event)]);
       const same = found && state.chosen && sets[found.key].group === state.chosen.group && found.hierid === state.chosen.id;
-      if (found && !same) pickRegion(found.key, found.hierid, false); else choose(null);
+      if (found && !same) pickRegion(found.key, found.hierid, false);
+      // With no region under the click, the deepest unit there is the one chosen.
+      else if (!found && units.length) choose({ group: units.at(-1).group, field: "unit_id", id: units.at(-1).unit_id });
+      else choose(null);
     });
     $("clear").addEventListener("click", () => choose(null));
     // A region shows a hand and a thin outline under the pointer.
@@ -466,29 +555,33 @@
       const rest = names.filter(row => !first.includes(row) && row.plain.includes(wanted));
       const groups = [{ title: "Countries", rows: [...first, ...rest].slice(0, MOST).map(row => ({ label: row.country, flag: row.iso, pick: () => focus(row.iso) })) }];
       show(groups, true);
-      const like = quote(text.trim().toUpperCase());
-      const regions = Object.values(sets).reverse().map(async set => {
-        const answer = await fullOf(set.layer).queryFeatures({ where: `UPPER(hierid) LIKE '${like}%'`, outFields: ["hierid", "country"], returnGeometry: false,
-                                                               orderByFields: ["hierid"], num: MOST });
-        return { title: set.name, rows: answer.features.map(found => ({ label: found.attributes.hierid, sub: found.attributes.country,
-                                                                        pick: () => pickRegion(set.key, found.attributes.hierid, true) })) };
-      });
-      const units = Object.entries(page.units).map(async ([group, unit]) => {
-        const answer = await fullOf(find(group)).queryFeatures({ where: `UPPER(name) LIKE '${like}%'`, outFields: ["name", "unit_id", "ISO"], returnGeometry: false,
-                                                                 orderByFields: ["name"], num: MOST });
-        return answer.features.map(found => ({ ...found.attributes, group, ...unit }));
-      });
-      const [found, lists] = await Promise.all([Promise.all(regions), Promise.all(units)]).catch(() => [[], []]);
+      // The regions by their id or their name, and the units by their name. A name is found with or without its accents.
+      const upper = quote(text.trim().toUpperCase()), lower = quote(wanted);
+      const [regions, units] = await Promise.all([
+        tables.region_units.queryFeatures({ where: `UPPER(hierid) LIKE '${upper}%' OR name_plain LIKE '${lower}%'`, outFields: ["regions_set", "hierid", "iso", "name"],
+                                            returnGeometry: false, orderByFields: ["regions_set DESC", "hierid"], num: 200 }),
+        tables.admin_names.queryFeatures({ where: `name_plain LIKE '${lower}%' OR name_drop LIKE '${lower}%'`, outFields: ["*"], returnGeometry: false,
+                                           orderByFields: ["level_", "name_plain", "version DESC"], num: 60 }),
+      ]).catch(() => [{ features: [] }, { features: [] }]);
       if (mine !== asked) return;
+      const found = Object.values(sets).reverse().map(set => ({
+        title: set.name, rows: regions.features.map(row => row.attributes).filter(row => row.regions_set === set.name.slice(0, 4)).slice(0, MOST).map(row => ({
+          label: row.name && plain(row.name) !== plain(row.hierid) ? `${row.hierid} \u00b7 ${row.name}` : row.hierid, sub: nameOf(row.iso), pick: () => pickRegion(set.key, row.hierid, true) })),
+      }));
       // A unit with the same name, country and level in both versions of GADM is one line, which leads to the newer one.
-      const seen = new Map();
-      lists.flat().sort((p, q) => p.level - q.level || plain(p.name).localeCompare(plain(q.name))).forEach(unit => {
-        const key = `${plain(unit.name)}|${codeOf(unit.ISO)}|${unit.level}`;
-        if (seen.has(key)) seen.get(key).versions.push(unit.version); else seen.set(key, { ...unit, versions: [unit.version] });
+      const seen = new Map(), order = [];
+      // The table names the level of a unit level_, since level is a reserved word there.
+      units.features.map(row => ({ ...row.attributes, level: row.attributes.level_ })).forEach(unit => {
+        const keys = [unit.name_plain, unit.name_drop].map(name => `${name}|${unit.iso}|${unit.level}|${plain(unit.adm1)}`);
+        const known = keys.map(key => seen.get(key)).find(Boolean);
+        if (known) { if (!known.versions.includes(unit.version)) known.versions.push(unit.version); return; }
+        const fresh = { ...unit, versions: [unit.version] };
+        keys.forEach(key => seen.set(key, fresh));
+        order.push(fresh);
       });
-      const unitRows = [...seen.values()].slice(0, MOST).map(unit => ({
-        label: unit.name, sub: `Level ${unit.level} · ${nameOf(unit.ISO)} · ${unit.versions.join(", ")}`,
-        pick: () => choose({ group: unit.group, field: "unit_id", id: unit.unit_id }, true) }));
+      const unitRows = order.slice(0, MOST).map(unit => ({
+        label: typed(unit), sub: `Level ${unit.level} \u00b7 ${[unit.adm1, unit.adm2, nameOf(unit.iso)].filter(Boolean).join(", ")} \u00b7 GADM ${unit.versions.join(", ")}`,
+        pick: () => choose({ group: groupOf(unit.version, unit.level), field: "unit_id", id: unit.unit_id }, true) }));
       show([...groups, ...found, { title: page.admin.label, rows: unitRows }], false);
     }
     let wait = 0;
@@ -511,7 +604,7 @@
 
     listState();
     summary();
-    window.boundariesPage = { view, map, state, sets, swipe, setSwipe, choose, pickRegion, focus, find, search, countries };   // for testing
+    window.boundariesPage = { view, map, state, sets, swipe, setSwipe, choose, pickRegion, focus, find, search, countries, listState };   // for testing
   });
 })();
 </script>

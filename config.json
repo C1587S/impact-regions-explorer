@@ -100,6 +100,11 @@
   "labels": {
    "reassigned": "People reassigned",
    "unchanged": "Unchanged regions"
+  },
+  "tables": {
+   "admin_names": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/cil_ir_admin_names/FeatureServer/0",
+   "region_units": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/cil_ir_region_units/FeatureServer/0",
+   "gadm_notes": "https://services.arcgis.com/ppFhFO7kjyIF441C/arcgis/rest/services/cil_ir_gadm_notes/FeatureServer/0"
   }
  },
  "portal": "https://uchicago.maps.arcgis.com",
