@@ -1,4 +1,6 @@
-// The search that every page shares. Results come in groups, each with at most six lines and no line twice: the
+// What every page shares besides its style: the search, the sign-in and the way from one page to another.
+//
+// The search. Results come in groups, each with at most six lines and no line twice: the
 // countries by name, with their flag, the regions of each set by their id or their name, and the admin units by
 // name. A name is found with or without its accents. A country that is picked goes to the page, which keeps it and
 // fades the others. A region or a unit that is picked is flown to and marked, unless the page does that itself.
@@ -11,7 +13,7 @@
 // it shows the region or the unit itself and this file draws nothing.
 window.regionSearch = options => {
   const { host, config, view, FeatureLayer, Graphic, countries, goTo, onCountry, onRegion, onUnit } = options;
-  const page = config.boundaries, settings = config.search, MOST = 6;
+  const shared = config.shared, settings = config.search, MOST = 6;
   const escape = text => String(text ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const quote = text => String(text).replace(/'/g, "''");
   const plain = text => String(text ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -75,7 +77,7 @@ window.regionSearch = options => {
     ]).catch(() => [{ features: [] }, { features: [] }]);
     if (mine !== asked) return;
     const named = name => { const text = String(name ?? "").trim(); return text && text !== "None" ? text : ""; };
-    const found = Object.entries(page.sets).reverse().map(([key, set]) => ({
+    const found = Object.entries(shared.sets).reverse().map(([key, set]) => ({
       title: set.name, rows: regions.features.map(row => row.attributes).filter(row => row.regions_set === set.name.slice(0, 4)).slice(0, MOST).map(row => ({
         label: named(row.name) ? `${row.hierid} · ${named(row.name)}` : row.hierid, sub: nameOf(row.iso), pick: () => pickRegion(key, row.hierid) })),
     }));
@@ -92,7 +94,7 @@ window.regionSearch = options => {
     const unitRows = order.slice(0, MOST).map(unit => ({
       label: typed(unit), sub: `Level ${unit.level} · ${[unit.adm1, unit.adm2, nameOf(unit.iso)].filter(Boolean).join(", ")} · GADM ${unit.versions.join(", ")}`,
       pick: () => pickUnit(unit) }));
-    show([...groups, ...found, { title: page.admin.label, rows: unitRows }], false);
+    show([...groups, ...found, { title: shared.admin_label, rows: unitRows }], false);
   }
   let wait = 0;
   input.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(() => search(input.value), 220); });
@@ -111,5 +113,83 @@ window.regionSearch = options => {
     if (line) line.scrollIntoView({ block: "nearest" });
   });
   document.addEventListener("mousedown", event => { if (!event.target.closest(".search")) hide(); });
-  return { clear, search, input };
+  return { clear, search, input, pickRegion, pickUnit };
+};
+
+// Sign in to ArcGIS Online: by a redirect when the page stands alone, by a small window when it is shown inside
+// another page. The page is covered until the sign-in is done.
+window.signIn = async (config, esriId, OAuthInfo) => {
+  const gate = document.getElementById("gate"), button = document.getElementById("sign-in");
+  const framed = window.self !== window.top;
+  const sharing = `${config.portal}/sharing`;
+  esriId.registerOAuthInfos([new OAuthInfo({ appId: config.client_id, portalUrl: config.portal, popup: framed,
+                                             popupCallbackUrl: new URL("oauth-callback.html", location.href).href })]);
+  gate.classList.add("on");
+  try { await esriId.checkSignInStatus(sharing); }
+  catch {
+    if (!framed) await esriId.getCredential(sharing);
+    else {
+      for (;;) {
+        try { await esriId.getCredential(sharing); break; }
+        catch {
+          gate.classList.add("ask");
+          await new Promise(again => button.addEventListener("click", again, { once: true }));
+          gate.classList.remove("ask");
+        }
+      }
+    }
+  }
+  gate.classList.remove("on", "ask");
+};
+
+// The way from one page to another, with a country, a region or a unit for the other page to open.
+//
+//   const links = window.pageLinks(config);
+//   links.open("boundaries", { country: "COL" })   go to the page of the region boundaries and open Colombia there
+//   links.take("boundaries", parameters)            what this page was asked to open: { country, region, unit, from }
+//   links.save(file, "name.csv")                    hand a file to the reader
+//
+// The app shows a page in a frame that may neither move the whole window nor start a download. So a page inside
+// the app goes to the file of the other page in its own frame, and the other page shows a way back. A file is
+// handed over through a small window of its own, which the frame may open.
+window.pageLinks = config => {
+  const KEY = "open-on-page", KEPT_MS = 120000;
+  const framed = window.self !== window.top;
+  // The key of the page that this file shows.
+  const here = () => {
+    const file = location.pathname.split("/").pop() || "index.html", asked = new URLSearchParams(location.search).get("page");
+    return Object.keys(config.files).find(key => config.files[key] === (file === "map.html" ? `map.html?page=${asked || "boundaries"}` : file)) || null;
+  };
+  function open(key, what = {}) {
+    try { localStorage.setItem(KEY, JSON.stringify({ ...what, page: key, from: here(), at: Date.now() })); } catch { /* the address carries the country */ }
+    location.href = config.files[key] + (what.country ? `${config.files[key].includes("?") ? "&" : "?"}country=${encodeURIComponent(what.country)}` : "");
+  }
+  function take(key, parameters) {
+    let kept = {};
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) || "null");
+      if (saved && saved.page === key) { localStorage.removeItem(KEY); if (Date.now() - saved.at < KEPT_MS) kept = saved; }
+    } catch { /* nothing was kept */ }
+    return { country: (parameters && parameters.get("country")) || kept.country || null, region: kept.region || null, unit: kept.unit || null,
+             from: kept.from && kept.from !== key ? { key: kept.from, label: config.page_labels[kept.from] } : null };
+  }
+  // Show the way back to the page that led here, in a button of the header.
+  function back(button, from) {
+    if (!button || !from) return;
+    button.textContent = `\u2190 ${from.label}`;
+    button.style.display = "block";
+    button.addEventListener("click", () => { location.href = config.files[from.key]; });
+  }
+  function save(file, name) {
+    // A frame of the app may not start a download. A small window that it opens may.
+    const other = framed ? window.open("", "_blank", "width=420,height=160") : null;
+    const page = other ? other.document : document;
+    if (other) page.body.textContent = `Saving ${name}`;
+    const link = Object.assign(page.createElement("a"), { href: URL.createObjectURL(file), download: name });
+    page.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => { URL.revokeObjectURL(link.href); if (other) other.close(); }, 1500);
+  }
+  return { open, take, back, save };
 };

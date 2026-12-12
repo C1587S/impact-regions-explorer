@@ -10,9 +10,11 @@ The page is written with the ArcGIS Maps SDK for JavaScript. This repository hol
 | --- | --- |
 | `index.html` | The Country explorer |
 | `inputs.html` | The page "Effect of each input": the regions at each step from the 2017 to the 2024 regions |
-| `boundaries.html` | The page "Region boundaries": the two sets of regions with a swipe, the country borders, the admin units and the details of a clicked region |
+| `map.html` | Every page of maps, by the `page` in its address: `boundaries`, `population`, `changes`, `by_country`, `differences`, `admin`. Each has the search, the list of layers, the swipe, the summary of a country and the details of a clicked region |
+| `gadm.html` | The page "GADM changes": one row per country, with the units of GADM 2.0 and GADM 4.1 and the main change |
+| `boundaries.html` | The old address of the page "Region boundaries", which leads to `map.html` |
 | `effects.js` | The table of the steps and the bars of the effects, which two pages share |
-| `search.js`, `shared.css` | The search of the header, the flags and the way back to all countries, which every page shares |
+| `search.js`, `shared.css` | What every page shares: the search, the sign-in, the links between pages, and the style |
 | `config.json` | The items the page reads, the OAuth Client ID, and the names, colours and classes it shows |
 | `oauth-callback.html` | The page the sign-in window returns to when the page is shown inside another page |
 | `flags/` | One square flag per country, named by its three-letter code, from [flag-icons](https://github.com/lipis/flag-icons) (MIT licence, in `flags/LICENSE`). A code with no flag has a grey file |

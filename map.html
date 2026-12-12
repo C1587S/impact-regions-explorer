@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CIL impact regions: 2017 vs 2024 regions</title>
+<link rel="stylesheet" href="https://js.arcgis.com/4.34/esri/themes/light/main.css">
+<link rel="stylesheet" href="shared.css">
+<style>
+  /* The column at the right takes a width of its own, which a drag of its left edge changes. */
+  main { grid-template-columns: minmax(0, 1fr) var(--side, 300px); }
+  #resize { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 3; }
+  #resize:hover, #resize.on { background: var(--rule); }
+  /* The lines on how GADM 4.1 differs from GADM 2.0 in the country. */
+  #notes { font-size: var(--xs); color: var(--muted); line-height: 1.35; margin: var(--g1) 0 0 0; }
+  #notes:empty { display: none; }
+  /* The admin units of a region, and the units under a click. */
+  #lineage table { border-collapse: collapse; width: 100%; font-size: var(--s); line-height: 1.3; }
+  #lineage td { padding: 2px 0; vertical-align: top; overflow-wrap: anywhere; }
+  #lineage td:first-child { color: var(--muted); padding-right: var(--g2); white-space: nowrap; }
+  #lineage td:last-child { text-align: right; font-weight: 600; }
+  /* The line on a region that changed its unit is the first cell of its row too, and it wraps. */
+  #lineage .flagged td, #lineage .flagged td:first-child { color: var(--ink); font-weight: 600; text-align: left; padding-top: var(--g1); white-space: normal; }
+  #lineage table { table-layout: fixed; }
+  #lineage td:first-child { width: 34%; }
+  #lineage .flagged td:first-child { width: auto; }
+  #chain { font-size: var(--s); color: var(--muted); margin: 0 0 var(--g1) 0; overflow-wrap: anywhere; }
+  #chain:empty { display: none; }
+  #here .unit { display: block; width: 100%; text-align: left; font-size: var(--s); border: 0; background: transparent; padding: 3px var(--g1); margin: 0 -4px;
+                border-radius: 2px; cursor: pointer; line-height: 1.25; }
+  #here .unit:hover, #here .unit:focus-visible { background: var(--hover); box-shadow: inset 2px 0 0 var(--maroon); outline: none; }
+  #here .unit small { display: block; color: var(--muted); font-size: var(--xs); }
+  #details-panel { flex: 1; }
+  #chosen { display: none; }
+  #chosen.on { display: block; }
+  #chosen .head { display: flex; align-items: flex-start; }
+  #chosen h2.place { flex: 1; margin-bottom: 1px; overflow-wrap: anywhere; }
+  #set { font-size: var(--s); font-weight: 600; margin: 0 0 var(--g1) 0; }
+  #set:empty { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <button class="plain" id="back" type="button" style="display: none;"></button>
+  <h1 id="title"></h1>
+  <div id="search"></div>
+  <button class="show-all" id="show-all" type="button"></button>
+</header>
+<main>
+  <section>
+    <nav class="tabs" id="tabs" aria-label="Views"></nav>
+    <div id="frame">
+      <div id="map"></div>
+      <div id="progress"></div><div id="loading">Loading</div>
+    </div>
+    <div class="panel about" id="about"></div>
+  </section>
+  <section>
+    <div id="resize" role="separator" aria-orientation="vertical" title="Drag to change the width"></div>
+    <div class="panel" id="layers-panel">
+      <div class="rows" id="layers"></div>
+      <details class="admin" id="admin"><summary><span id="admin-label"></span><small id="admin-count"></small></summary><div class="rows" id="admin-layers"></div></details>
+      <div class="legend" id="classes"></div>
+      <label class="swipe" id="swipe-row"><input type="checkbox" id="swipe-on" checked>Swipe</label>
+    </div>
+    <div class="panel" id="summary-panel">
+      <h2 class="place" id="place"></h2>
+      <table class="summary" id="summary"></table>
+      <p id="notes"></p>
+    </div>
+    <div class="panel" id="details-panel">
+      <p class="note" id="empty"></p>
+      <div id="chosen">
+        <div class="head"><h2 class="place" id="chosen-name"></h2><button class="clear" id="clear" title="Clear" aria-label="Clear">&times;</button></div>
+        <p id="set"></p>
+        <p id="chain"></p>
+        <div id="lineage"></div>
+        <div id="feature"></div>
+      </div>
+      <div id="here"></div>
+    </div>
+  </section>
+</main>
+<div id="gate"><span id="gate-text">Signing in to ArcGIS Online</span><button id="sign-in" type="button">Sign in to ArcGIS Online</button></div>
+<script src="https://js.arcgis.com/4.34/"></script>
+<script src="search.js"></script>
+<script>
+// One page for every map of the comparison. The address names the page and, where the page has several, the view:
+// map.html?page=differences&view=diff_tmean. Each view is a web map. Around it the page has the search, the list of
+// layers with the classes of the map, the swipe where the map has two sides, the summary of a country or of the
+// world, and the details of a chosen region, admin unit or country beside the map.
+(async () => {
+  const config = await (await fetch("config.json")).json();
+  const shared = config.shared, links = window.pageLinks(config);
+  const asked = new URLSearchParams(location.search);
+  const pageKey = config.pages[asked.get("page")] ? asked.get("page") : "boundaries";
+  const page = config.pages[pageKey];
+  const $ = id => document.getElementById(id);
+  const quote = text => String(text).replace(/'/g, "''");
+  const escape = text => String(text ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  // The flag of a country, by the code of the country summary. A code with no flag has a grey file.
+  const flag = code => `<img class="flag" src="flags/${encodeURIComponent(code || "none")}.svg" alt="" onerror="this.onerror=null;this.src='flags/none.svg'">`;
+  // The width of the column at the right, as it was left the last time.
+  const side = { least: 240, most: 560, key: "side-width" };
+  const setSide = width => document.querySelector("main").style.setProperty("--side", `${Math.max(side.least, Math.min(side.most, width))}px`);
+  if (Number(localStorage.getItem(side.key))) setSide(Number(localStorage.getItem(side.key)));
+  $("resize").addEventListener("pointerdown", down => {
+    down.preventDefault();
+    $("resize").classList.add("on");
+    $("resize").setPointerCapture(down.pointerId);
+    const move = event => setSide(document.querySelector("main").getBoundingClientRect().right - event.clientX);
+    const up = () => {
+      $("resize").classList.remove("on");
+      $("resize").removeEventListener("pointermove", move);
+      localStorage.setItem(side.key, String(parseInt(getComputedStyle(document.querySelector("main")).getPropertyValue("--side"), 10) || 300));
+    };
+    $("resize").addEventListener("pointermove", move);
+    $("resize").addEventListener("pointerup", up, { once: true });
+  });
+  $("show-all").innerHTML = `&times;&nbsp; ${escape(shared.show_all)}`;
+  $("tabs").innerHTML = page.views.length > 1 ? page.views.map(one => `<button type="button" data-view="${escape(one.key)}">${escape(one.tab)}</button>`).join("") : "";
+
+  require(["esri/WebMap", "esri/views/MapView", "esri/Viewpoint", "esri/geometry/Point", "esri/Graphic", "esri/layers/FeatureLayer",
+           "esri/layers/support/FeatureEffect", "esri/widgets/Swipe", "esri/widgets/Feature", "esri/identity/OAuthInfo",
+           "esri/identity/IdentityManager", "esri/core/reactiveUtils"],
+  async (WebMap, MapView, Viewpoint, Point, Graphic, FeatureLayer, FeatureEffect, Swipe, Feature, OAuthInfo, esriId, reactiveUtils) => {
+    await window.signIn(config, esriId, OAuthInfo);
+
+    const state = { chosen: null, country: null, swipe: true };
+    const busy = new Set();
+    const setBusy = (what, on) => { on ? busy.add(what) : busy.delete(what); $("frame").classList.toggle("busy", busy.size > 0); };
+    setBusy("map", true);
+
+    // ---------------------------------------------------------------- the views
+    // What the page holds for the open view: its settings, its web map, its swipe and what takes a click in it.
+    let cur = null, view = null, swipe = null, feature = null, search = null;
+    const webMaps = new Map();
+    const find = id => cur.map.findLayerById(id);
+    // An entry of the list, a side of the swipe and a thing that takes a click each name one or more layers of the web
+    // map. A group holds the copies of one layer. The last copy is the full one.
+    const copiesOf = entry => entry.layers.flatMap(id => { const layer = find(id); return layer.layers ? layer.layers.toArray() : [layer]; });
+    const fullOf = entry => copiesOf(entry).at(-1);
+    const shownOf = entry => entry.layers.some(id => find(id).visible);
+    const drawnAt = (layer, scale) => (!layer.minScale || scale <= layer.minScale) && (!layer.maxScale || scale >= layer.maxScale);
+    const inScale = entry => copiesOf(entry).some(copy => drawnAt(copy, view.scale));
+    const idField = { region: "hierid", unit: "unit_id", country: "iso" };
+    const fieldsOf = { region: ["hierid"], unit: ["unit_id", "name", "ISO"], country: ["iso", "country"] };
+    const targetOf = key => cur.spec.targets.find(target => target.key === key);
+
+    // ---------------------------------------------------------------- the fly, as in the Country explorer
+    const metresPerPixel = 0.0254 / 96;
+    const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    let flight = null, home = null;
+    function fly(to) {
+      if (flight) cancelAnimationFrame(flight.frame);
+      const from = { x: view.center.x, y: view.center.y, s: view.scale };
+      const fit = Math.hypot(to.x - from.x, to.y - from.y) / (Math.min(view.width, view.height) * metresPerPixel * 0.7);
+      const peak = Math.min(fit, home.s * 1.1);
+      const a = Math.log(from.s), b = Math.log(to.s);
+      const c = peak > Math.max(from.s, to.s) ? 2 * Math.log(peak) - (a + b) / 2 : (a + b) / 2;
+      const length = config.fly_ms, start = performance.now();
+      const mine = flight = { frame: 0 };
+      const step = now => {
+        if (flight !== mine) return;
+        const t = Math.min(1, (now - start) / length), e = ease(t);
+        view.viewpoint = new Viewpoint({
+          targetGeometry: new Point({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, spatialReference: view.spatialReference }),
+          scale: Math.exp((1 - e) * (1 - e) * a + 2 * (1 - e) * e * c + e * e * b),
+        });
+        if (t < 1) mine.frame = requestAnimationFrame(step); else flight = null;
+      };
+      mine.frame = requestAnimationFrame(step);
+    }
+    const fitOf = extent => 1.04 * Math.max((extent.xmax - extent.xmin) / view.width, (extent.ymax - extent.ymin) / view.height) / metresPerPixel;
+    const placeOf = (extent, closest = 400000) => ({
+      x: (extent.xmin + extent.xmax) / 2, y: (extent.ymin + extent.ymax) / 2, s: Math.min(home.s, Math.max(closest, 1.2 * fitOf(extent))),
+    });
+
+    // ---------------------------------------------------------------- the swipe
+    // With the swipe on, each side of the divider draws its own layers. With it off no layer is cut, so both sides are
+    // drawn over the whole map, the 2024 regions over the 2017 regions.
+    function setSwipe(on) {
+      state.swipe = on;
+      $("swipe-on").checked = on;
+      if (!swipe) return;
+      swipe.leadingLayers.removeAll();
+      swipe.trailingLayers.removeAll();
+      if (on) { swipe.leadingLayers.addMany(cur.sides.leading); swipe.trailingLayers.addMany(cur.sides.trailing); swipe.position = 50; }
+      swipe.visible = on;
+    }
+    $("swipe-on").addEventListener("change", event => setSwipe(event.target.checked));
+    const sideAt = x => (swipe && state.swipe ? (x < view.width * swipe.position / 100 ? "leading" : "trailing") : null);
+
+    // ---------------------------------------------------------------- the list of layers and the classes of the map
+    const dashes = { dash: "5 3", "short-dash": "3 2", dot: "1 2.5", "long-dash": "7 3", "dash-dot": "5 2 1 2" };
+    // A short sample of a layer, from its symbol in the web map. A layer of outlines has a line of the same colour and
+    // dash, with the width it has at the scale of a province, drawn larger so that it can be read. A layer of classes
+    // has its lowest, middle and highest colours.
+    function sample(entry) {
+      const renderer = copiesOf(entry)[0].renderer;
+      const head = '<svg width="20" height="10" viewBox="0 0 20 10" aria-hidden="true">';
+      if (renderer.type !== "simple") {
+        const infos = renderer.classBreakInfos || renderer.uniqueValueInfos || [];
+        const picked = [infos[0], infos[Math.floor(infos.length / 2)], infos.at(-1)].filter(Boolean);
+        return head + picked.map((info, number) => `<rect x="${1 + number * 6}" y="1" width="6" height="8" fill="${info.symbol.color.toCss(false)}"></rect>`).join("")
+          + '<rect x="1" y="1" width="18" height="8" fill="none" stroke="rgba(0,0,0,0.25)" stroke-width="0.6"></rect></svg>';
+      }
+      const outline = renderer.symbol.outline;
+      const stops = ((renderer.visualVariables || []).find(variable => variable.type === "size") || {}).stops || [];
+      const points = stops.length > 1 ? [...stops].sort((p, q) => p.value - q.value)[1].size : outline.width;
+      const width = Math.max(0.9, points * 4 / 3 * 1.35).toFixed(2);
+      const dash = dashes[outline.style] ? ` stroke-dasharray="${dashes[outline.style]}"` : "";
+      return `${head}<line x1="0.5" y1="5" x2="19.5" y2="5" stroke="${outline.color.toCss(true)}" stroke-width="${width}"${dash}></line></svg>`;
+    }
+    const scaleText = entry => {
+      const least = Math.max(...copiesOf(entry).map(copy => copy.minScale || Infinity));
+      return Number.isFinite(least) ? `Drawn from 1:${Math.round(least).toLocaleString("en-US")} in` : "";
+    };
+    const rowOf = (entry, number, group) => `<label class="row" data-group="${group}" data-n="${number}" title="${escape(scaleText(entry))}">`
+      + `<input type="checkbox"${shownOf(entry) ? " checked" : ""}>${sample(entry)}<span>${escape(find(entry.layers[0]).title)}</span></label>`;
+    const entryOf = row => (row.dataset.group === "admin" ? cur.spec.admin.list : cur.spec.list)[Number(row.dataset.n)];
+    function listState() {
+      if (!cur) return;
+      document.querySelectorAll("label.row").forEach(row => {
+        const entry = entryOf(row);
+        row.querySelector("input").checked = shownOf(entry);
+        row.classList.toggle("out", !inScale(entry));
+      });
+      const on = cur.spec.admin ? cur.spec.admin.list.filter(shownOf).length : 0;
+      $("admin-count").textContent = on ? `${on} on` : "";
+    }
+    // A tick box shows or hides its own layer, with the swipe on or off.
+    $("layers-panel").addEventListener("change", event => {
+      const row = event.target.closest("label.row");
+      if (row) { entryOf(row).layers.forEach(id => { find(id).visible = event.target.checked; }); listState(); }
+    });
+
+    // ---------------------------------------------------------------- the countries
+    setBusy("countries", true);
+    const boxes = await new FeatureLayer({ url: config.layers.country_views }).queryFeatures({
+      where: "1=1", outFields: ["*"], returnGeometry: true, outSpatialReference: { wkid: 54030 }, num: 2000 });
+    setBusy("countries", false);
+    const countries = new Map(boxes.features.map(found => [found.attributes.iso, { ...found.attributes, extent: found.geometry.extent }]));
+    // A layer of GADM 2.0 has its own code for five places. The country summary has one code for each place.
+    const codeOf = iso => config.same_place[iso] || iso;
+    const codesOf = code => [code, ...Object.keys(config.same_place).filter(old => config.same_place[old] === code)];
+    const nameOf = iso => (countries.get(codeOf(iso)) || {}).country || iso;
+
+    // The tables of names: the admin units with their type and the units above them, the admin units of each region, and
+    // the changes of GADM by country. Its column rules holds every line on a country, each after the letters of its rules.
+    const tables = Object.fromEntries(Object.entries(shared.tables).map(([key, url]) => [key, new FeatureLayer({ url })]));
+    const notes = new Map();
+    tables.gadm_changes.queryFeatures({ where: "1=1", outFields: ["iso", "rules"], returnGeometry: false, num: 2000 })
+      .then(found => { found.features.forEach(row => notes.set(row.attributes.iso, String(row.attributes.rules || ""))); summary(); }).catch(() => null);
+    // The name of a unit with its type, such as "Ilfov · Judet".
+    const typed = unit => (unit.type ? `${unit.name} · ${unit.type}` : unit.name);
+
+    // ---------------------------------------------------------------- the summary of a country, or of the world
+    const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+    const one = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const three = new Intl.NumberFormat("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+    const minus = "−";
+    const signed = (value, format) => (value > 0 ? "+" : value < 0 ? minus : "") + format.format(Math.abs(value));
+    const people = count => (count >= 1e6 ? `${(count >= 1e8 ? whole : one).format(count / 1e6)} M` : whole.format(count));
+    function summary() {
+      const row = state.country ? countries.get(state.country) : shared.world;
+      $("place").innerHTML = (state.country ? flag(state.country) : "") + escape(row.country);
+      const line = (label, before, after, format, title) => {
+        const blank = before == null || after == null;
+        return `<tr${title ? ` title="${escape(title)}"` : ""}><th scope="row">${escape(label)}</th><td>${blank ? "" : format.format(before)}</td>`
+          + `<td>${blank ? "" : format.format(after)}</td><td class="change">${blank ? "" : signed(after - before, format)}</td></tr>`;
+      };
+      const median = row.pop_med_2017 > 0 ? `${signed(100 * (row.pop_med_2024 - row.pop_med_2017) / row.pop_med_2017, one)}%` : "";
+      const share = row.people_2024 > 0 ? `${one.format(100 * row.share_changed)}%` : "";
+      const same = row.regions_2024 > 0 ? `${one.format(100 * row.n_same / row.regions_2024)}%` : "";
+      $("summary").innerHTML = `<thead><tr><th></th><th>2017</th><th>2024</th><th>Change</th></tr></thead><tbody>`
+        + line("Regions", row.regions_2017, row.regions_2024, whole)
+        + line("ADM1 units", row.adm1_gadm20, row.adm1_gadm41, whole, `${shared.names.old} and ${shared.names.new}`)
+        + line("ADM2 units", row.adm2_gadm20, row.adm2_gadm41, whole, `${shared.names.old} and ${shared.names.new}`)
+        + `<tr title="People per region, LandScan 2024"><th scope="row">Median people</th><td>${whole.format(row.pop_med_2017)}</td><td>${whole.format(row.pop_med_2024)}</td>`
+        + `<td class="change">${median}</td></tr>`
+        + line("Gini index", row.gini_2017, row.gini_2024, three, "Gini index of people per region")
+        + `<tr class="one rule"><th scope="row" colspan="2">${escape(shared.labels.reassigned)}</th><td colspan="2">${people(row.people_changed)}${share ? ` (${share})` : ""}</td></tr>`
+        + `<tr class="one"><th scope="row" colspan="2">${escape(shared.labels.unchanged)}</th><td colspan="2">${same}</td></tr></tbody>`;
+      // How GADM 4.1 differs from GADM 2.0 in the country: the first two lines written from the data.
+      const rules = (state.country && notes.get(state.country)) || "";
+      $("notes").textContent = rules.split(/\s*\[[A-Z]+\]\s+/).filter(Boolean).slice(0, 2).join(" ");
+      $("notes").title = rules;
+    }
+
+    // ---------------------------------------------------------------- one country
+    // Every layer keeps the shapes of the chosen country and fades the others. A map of countries fades nothing, since
+    // each country is a value there. It marks the chosen country and shows its details.
+    const fields = layer => (layer.fields || []).map(field => field.name);
+    async function fade() {
+      const byCountry = targetOf("country");
+      const codes = state.country && !byCountry ? codesOf(state.country).map(code => `'${quote(code)}'`).join(", ") : null;
+      await Promise.all(cur.map.allLayers.filter(layer => layer.type === "feature").map(async layer => {
+        if (!codes) { layer.featureEffect = null; return; }
+        await layer.load();
+        const name = ["ISO", "iso"].find(field => fields(layer).includes(field));
+        if (name) layer.featureEffect = new FeatureEffect({ filter: { where: `${name} IN (${codes})` }, excludedEffect: layer.id === "land" ? "opacity(45%)" : "opacity(12%)" });
+      }).toArray());
+    }
+    async function focus(iso, move = true) {
+      state.country = iso && countries.has(iso) ? iso : null;
+      $("show-all").classList.toggle("on", !!state.country);
+      summary();
+      if (targetOf("country")) choose(state.country ? { target: "country", id: state.country } : null);
+      if (move) fly(state.country ? placeOf(countries.get(state.country).extent) : home);
+      await fade();
+    }
+    $("show-all").addEventListener("click", () => focus(null));
+
+    // ---------------------------------------------------------------- the chosen region, unit or country
+    let picks = 0;
+    // Mark the chosen shape with a dark outline and a light fill, and show its details. ``chosen`` holds the key of
+    // what was clicked in the settings of the view and the id of the shape.
+    async function choose(chosen, move = false) {
+      const mine = ++picks;
+      state.chosen = chosen;
+      if (search) search.clear();
+      view.graphics.removeAll();
+      $("chosen").classList.toggle("on", !!chosen);
+      $("empty").style.display = chosen ? "none" : "";
+      if (!chosen) { feature.graphic = null; return; }
+      const target = targetOf(chosen.target), full = fullOf(target);
+      const answer = await full.queryFeatures({ where: `${idField[target.kind]} = '${quote(chosen.id)}'`, outFields: ["*"], returnGeometry: true,
+                                                outSpatialReference: view.spatialReference, num: 1 });
+      if (mine !== picks) return;
+      // A shape that is not in the layer leaves the panel empty again.
+      if (!answer.features.length) { choose(null); return; }
+      const found = answer.features[0], row = found.attributes;
+      $("set").textContent = target.kind === "country" ? "" : target.name;
+      $("set").style.color = target.color || "";
+      $("chain").textContent = "";
+      $("lineage").innerHTML = "";
+      let template = full.popupTemplate;
+      if (target.kind === "region") {
+        $("chosen-name").innerHTML = flag(codeOf(row.ISO)) + escape(`${row.hierid} · ${row.country}`);
+        // The admin units of each version of GADM that the region lies in.
+        tables.region_units.queryFeatures({ where: `regions_set = '${target.set}' AND hierid = '${quote(chosen.id)}'`, outFields: ["*"], returnGeometry: false, num: 1 })
+          .then(units => {
+            if (mine !== picks || !units.features.length) return;
+            const lines = units.features[0].attributes;
+            const line = (label, value) => { const text = String(value ?? "").trim(); return text && text !== "None" ? `<tr><td>${escape(label)}</td><td>${escape(text)}</td></tr>` : ""; };
+            $("lineage").innerHTML = `<p class="label">${escape(shared.admin_label)}</p><table>` + line("Name", lines.name)
+              + line(shared.names.old, lines.units_20) + line(shared.names.new, lines.units_41)
+              + (String(lines.flag ?? "").trim() && lines.flag !== "None" ? `<tr class="flagged"><td colspan="2">▲ ${escape(lines.flag)}</td></tr>` : "") + "</table>";
+          }).catch(() => null);
+      } else if (target.kind === "unit") {
+        $("chosen-name").innerHTML = flag(codeOf(row.ISO)) + escape(`${row.name} · ${nameOf(row.ISO)}`);
+        // The name of the unit with its type, and the units above it.
+        tables.admin_names.queryFeatures({ where: `version = '${target.version}' AND unit_id = '${quote(chosen.id)}'`, outFields: ["*"], returnGeometry: false, num: 1 })
+          .then(units => {
+            if (mine !== picks || !units.features.length) return;
+            const unit = units.features[0].attributes;
+            $("chosen-name").innerHTML = flag(codeOf(row.ISO)) + escape(typed(unit));
+            $("chain").textContent = [nameOf(row.ISO), unit.adm1, unit.adm2, unit.name].filter(Boolean).join(" > ");
+          }).catch(() => null);
+      } else {
+        // The summary beside the map names the country and holds its two sets. The details hold what the summary
+        // does not: the 2024 regions of the country by their class of change.
+        $("chosen-name").textContent = shared.class_label;
+        $("lineage").innerHTML = '<table>' + Object.entries(config.change_classes).map(([key, label]) =>
+          `<tr><td>${escape(label)}</td><td>${whole.format(Number(row[`n_${key}`]) || 0)}</td></tr>`).join("") + "</table>";
+        template = null;
+      }
+      if (template) found.popupTemplate = template;
+      feature.graphic = template ? found : null;
+      view.graphics.add(new Graphic({ geometry: found.geometry, symbol: {
+        type: "simple-fill", color: [34, 34, 34, 0.1], outline: { type: "simple-line", color: config.colors.mark, width: 2 } } }));
+      if (move && found.geometry) fly(placeOf(found.geometry.extent, 150000));
+    }
+    $("clear").addEventListener("click", () => (targetOf("country") ? focus(null, false) : choose(null)));
+
+    // What takes a click under a place, the first of the settings first: a region or a country, then the admin units.
+    // With the swipe on, a side has only what is drawn on it.
+    async function under(event) {
+      const side = sideAt(event.x);
+      const open = cur.spec.targets.filter(target => (!side || !target.side || target.side === side) && shownOf(target))
+        .map(target => [target, copiesOf(target).find(copy => drawnAt(copy, view.scale))]).filter(([, copy]) => copy);
+      if (!open.length) return [];
+      const hit = await view.hitTest(event, { include: open.map(([, copy]) => copy) });
+      return open.map(([target, copy]) => {
+        const result = hit.results.find(one => one.type === "graphic" && one.graphic.layer === copy);
+        return result ? { target, id: result.graphic.attributes[idField[target.kind]], graphic: result.graphic, copy } : null;
+      }).filter(Boolean);
+    }
+    const firstOf = hits => hits.find(hit => hit.target.kind !== "unit") || hits.filter(hit => hit.target.kind === "unit").sort((p, q) => q.target.level - p.target.level)[0] || null;
+    // The admin units under a click, where a region is there too or more than one level is on.
+    let clicks = 0;
+    async function unitsHere(hits) {
+      const mine = ++clicks;
+      const found = hits.filter(hit => hit.target.kind === "unit").sort((p, q) => p.target.level - q.target.level);
+      $("here").innerHTML = "";
+      if (!found.length || (found.length === 1 && hits.length === 1)) return;
+      const where = found.map(hit => `(version = '${hit.target.version}' AND unit_id = '${quote(hit.id)}')`).join(" OR ");
+      const named = await tables.admin_names.queryFeatures({ where, outFields: ["version", "unit_id", "name", "type", "adm1", "adm2"], returnGeometry: false }).catch(() => ({ features: [] }));
+      if (mine !== clicks) return;
+      const byId = new Map(named.features.map(row => [`${row.attributes.version}|${row.attributes.unit_id}`, row.attributes]));
+      $("here").innerHTML = `<p class="label">${escape(shared.admin_label)} here</p>` + found.map((hit, number) => {
+        const row = byId.get(`${hit.target.version}|${hit.id}`) || hit.graphic.attributes;
+        const above = [row.adm1, row.adm2].filter(Boolean).join(" > ");
+        return `<button class="unit" type="button" data-n="${number}">${escape(typed(row))}<small>${escape(`${hit.target.name}, level ${hit.target.level}${above ? ` · ${above}` : ""}`)}</small></button>`;
+      }).join("");
+      $("here").onclick = click => { const line = click.target.closest(".unit"); if (line) { const hit = found[Number(line.dataset.n)]; choose({ target: hit.target.key, id: hit.id }); } };
+    }
+    async function clicked(event) {
+      const hits = await under(event), first = firstOf(hits);
+      unitsHere(hits);
+      if (first && first.target.kind === "country") return focus(first.id === state.country ? null : first.id, false);
+      const same = first && state.chosen && first.target.key === state.chosen.target && first.id === state.chosen.id;
+      if (first && !same) choose({ target: first.target.key, id: first.id });
+      else if (targetOf("country")) focus(null, false);
+      else choose(null);
+    }
+    // What can be clicked shows a hand and a thin outline under the pointer.
+    let hover = { key: null, handle: null }, moves = 0;
+    const unhover = () => { if (hover.handle) hover.handle.remove(); hover = { key: null, handle: null }; view.container.classList.remove("hand"); };
+    async function moved(event) {
+      const mine = ++moves;
+      const found = flight ? null : firstOf(await under(event));
+      if (mine !== moves) return;
+      if (!found) return unhover();
+      view.container.classList.add("hand");
+      const key = `${found.target.key}:${found.id}:${found.copy.id}`;
+      if (key === hover.key) return;
+      if (hover.handle) hover.handle.remove();
+      const layerView = await view.whenLayerView(found.copy);
+      if (mine !== moves) return;
+      hover = { key, handle: layerView.highlight(found.graphic, { name: "hover" }) };
+    }
+
+    // ---------------------------------------------------------------- open a view
+    async function open(key, first = false) {
+      const spec = page.views.find(one => one.key === key) || page.views[0];
+      setBusy("view", true);
+      if (!webMaps.has(spec.key)) webMaps.set(spec.key, new WebMap({ portalItem: { id: spec.web_map, portal: { url: config.portal } } }));
+      const map = webMaps.get(spec.key);
+      await map.load();
+      map.allLayers.forEach(layer => { if ("popupEnabled" in layer) layer.popupEnabled = false; });
+      if (view) { unhover(); view.graphics.removeAll(); }
+      if (swipe) { view.ui.remove(swipe); swipe.destroy(); swipe = null; }
+      cur = { spec, map, sides: null };
+      spec.targets.forEach(target => {
+        copiesOf(target).forEach(copy => { copy.outFields = fieldsOf[target.kind]; });
+        target.side = spec.swipe ? (target.layers.some(id => spec.swipe.leading.includes(id)) ? "leading" : target.layers.some(id => spec.swipe.trailing.includes(id)) ? "trailing" : null) : null;
+      });
+      if (!view) {
+        view = new MapView({
+          container: "map", map, popupEnabled: false, ui: { components: ["zoom", "attribution"] },
+          highlights: [
+            { name: "default", color: config.colors.mark, haloColor: config.colors.mark, haloOpacity: 1, fillOpacity: 0.1, shadowOpacity: 0 },
+            { name: "hover", color: config.colors.mark, haloColor: config.colors.mark, haloOpacity: 0.7, fillOpacity: 0.06, shadowOpacity: 0 },
+          ],
+        });
+        await view.when();
+        // The whole world, which the way back to all countries flies to.
+        const world = shared.world_extent;
+        home = { x: (world.xmin + world.xmax) / 2, y: (world.ymin + world.ymax) / 2, s: fitOf(world) };
+        reactiveUtils.watch(() => view.updating, updating => setBusy("map", updating), { initial: true });
+        reactiveUtils.watch(() => view.scale, listState);
+        ["drag", "mouse-wheel", "double-click"].forEach(name => view.on(name, () => { if (flight) { cancelAnimationFrame(flight.frame); flight = null; } }));
+        view.on("click", clicked);
+        view.on("pointer-move", moved);
+        view.on("pointer-leave", () => { moves += 1; unhover(); });
+        feature = new Feature({ container: "feature", view, visibleElements: { title: false, lastEditedInfo: false } });
+      } else {
+        view.map = map;
+        await view.when();
+      }
+      // The words of the view. The line of the empty details names what a click chooses there.
+      $("empty").textContent = shared.empty[spec.targets[0].kind];
+      document.title = spec.title;
+      $("title").textContent = spec.title;
+      $("about").innerHTML = [spec.caption, shared.inputs, shared.sources].map(line => `<p>${escape(line)}</p>`).join("");
+      document.querySelectorAll("#tabs button").forEach(tab => tab.classList.toggle("on", tab.dataset.view === spec.key));
+      if (!first || asked.get("view")) history.replaceState(null, "", `?page=${encodeURIComponent(pageKey)}&view=${encodeURIComponent(spec.key)}`);
+      // The list of layers, the admin units under their heading, and the classes of the map.
+      $("layers").innerHTML = spec.list.map((entry, number) => rowOf(entry, number, "list")).join("");
+      $("admin").style.display = spec.admin ? "" : "none";
+      if (spec.admin) { $("admin-label").textContent = spec.admin.label; $("admin-layers").innerHTML = spec.admin.list.map((entry, number) => rowOf(entry, number, "admin")).join(""); }
+      const fills = spec.legend.entries.filter(([kind]) => kind === "fill");
+      $("classes").innerHTML = fills.length ? (spec.legend.head ? `<p class="head">${escape(spec.legend.head)}</p>` : "")
+        + fills.map(([, color, label]) => `<div class="entry"><i style="background:${escape(color)};"></i>${escape(label)}</div>`).join("") : "";
+      // The swipe, where the view has two sides.
+      $("swipe-row").style.display = spec.swipe ? "" : "none";
+      if (spec.swipe) {
+        cur.sides = { leading: spec.swipe.leading.map(find), trailing: spec.swipe.trailing.map(find) };
+        swipe = new Swipe({ view, leadingLayers: [], trailingLayers: [], position: 50 });
+        view.ui.add(swipe);
+        setSwipe(state.swipe);
+      }
+      // A view whose layers are not drawn at the scale of the map opens where its web map does.
+      if (!first && !spec.list.some(inScale) && map.initialViewProperties && map.initialViewProperties.viewpoint) {
+        view.goTo(map.initialViewProperties.viewpoint, { animate: false }).catch(() => null);
+      }
+      $("here").innerHTML = "";
+      state.chosen = null;
+      $("chosen").classList.remove("on");
+      $("empty").style.display = "";
+      feature.graphic = null;
+      listState();
+      summary();
+      await fade();
+      if (state.country && targetOf("country")) choose({ target: "country", id: state.country });
+      setBusy("view", false);
+    }
+    $("tabs").addEventListener("click", event => { const tab = event.target.closest("button"); if (tab && tab.dataset.view !== cur.spec.key) open(tab.dataset.view); });
+
+    await open(asked.get("view"), true);
+
+    // ---------------------------------------------------------------- the search, which every page shares
+    // A region or a unit of a layer that the view holds is chosen here. Another one is marked by the search.
+    search = window.regionSearch({
+      host: $("search"), config, view, FeatureLayer, Graphic, countries, goTo: extent => fly(placeOf(extent, 150000)),
+      onCountry: iso => focus(iso),
+      onRegion: (set, hierid) => {
+        const target = cur.spec.targets.find(one => one.kind === "region" && one.key === set);
+        if (!target) { choose(null); return false; }
+        return choose({ target: target.key, id: hierid }, true);
+      },
+      onUnit: unit => {
+        const target = cur.spec.targets.find(one => one.kind === "unit" && one.version === unit.version && one.level === unit.level);
+        if (!target) { choose(null); return false; }
+        return choose({ target: target.key, id: unit.unit_id }, true);
+      },
+    });
+
+    // A country, a region or a unit that another page asked this one to open.
+    const wanted = links.take(pageKey, asked);
+    links.back($("back"), wanted.from);
+    if (wanted.country) await focus(wanted.country);
+    if (wanted.region) search.pickRegion(wanted.region.set, wanted.region.hierid);
+    if (wanted.unit) search.pickUnit(wanted.unit);
+
+    window.mapPage = { get view() { return view; }, get cur() { return cur; }, get swipe() { return swipe; }, state, setSwipe, choose, focus, open, countries, listState };   // for testing
+  });
+})();
+</script>
+</body>
+</html>

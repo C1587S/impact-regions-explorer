@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GADM changes by country: GADM 2.0 to GADM 4.1</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  /* The line over the table: the classes of the main change, the count of the rows and the download. */
+  #bar { display: flex; align-items: center; gap: var(--g2); flex-wrap: wrap; padding: var(--g2) var(--g3); border-bottom: 1px solid var(--rule); }
+  #chips { display: flex; gap: var(--g1); flex-wrap: wrap; align-items: center; }
+  #chips .head { font-size: var(--s); color: var(--muted); margin-right: var(--g1); }
+  button.pick small { color: var(--muted); margin-left: var(--g1); font-size: var(--xs); }
+  button.pick.on small { color: #d5dbe6; }
+  #count { font-size: var(--s); color: var(--muted); margin-left: auto; white-space: nowrap; }
+  /* The table: one row per country, a head that stays in place, thin rules between the rows. */
+  #scroll { overflow: auto; min-height: 0; }
+  table.countries { border-collapse: collapse; width: 100%; font-size: var(--m); }
+  table.countries th, table.countries td { padding: 5px var(--g3); text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule-soft); }
+  table.countries thead th { position: sticky; top: 0; background: var(--paper); z-index: 1; font-size: var(--s); font-weight: 400; color: var(--muted);
+                             border-bottom: 1px solid var(--rule); white-space: nowrap; cursor: pointer; user-select: none; }
+  table.countries thead th:hover { color: var(--ink); }
+  table.countries thead th.sorted { color: var(--ink); font-weight: 600; }
+  table.countries thead th i { font-style: normal; display: inline-block; width: 10px; font-size: 9px; }
+  table.countries th.units, table.countries td.units { text-align: right; white-space: nowrap; width: 1%; }
+  table.countries td.country { white-space: nowrap; font-weight: 600; width: 1%; }
+  table.countries td.main { white-space: nowrap; width: 1%; }
+  table.countries td.note { color: var(--muted); font-size: var(--s); }
+  table.countries td.units .same, table.countries td.units .none { color: var(--faint); }
+  table.countries td.units b { font-weight: 600; }
+  table.countries tbody tr { cursor: pointer; outline: none; }
+  table.countries tbody tr:hover, table.countries tbody tr:focus-visible { background: var(--hover); box-shadow: inset 2px 0 0 var(--maroon); }
+  #none { padding: var(--g3); color: var(--muted); font-size: var(--s); display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <div id="search"></div>
+  <button class="show-all" id="show-all" type="button"></button>
+</header>
+<main>
+  <div id="bar">
+    <div id="chips" role="group" aria-label="Main change"></div>
+    <details class="info" id="rules"><summary aria-label="Rules of the main change" title="Rules of the main change">i</summary><div class="note-box" id="rules-text"></div></details>
+    <span id="count"></span>
+    <button class="plain" id="download" type="button">Download CSV</button>
+  </div>
+  <div id="scroll">
+    <table class="countries" id="table">
+      <thead><tr>
+        <th data-sort="country">Country<i></i></th>
+        <th class="units" data-sort="adm1" id="head-adm1"><i></i></th>
+        <th class="units" data-sort="adm2" id="head-adm2"><i></i></th>
+        <th data-sort="main">Main change<i></i></th>
+        <th data-sort="note">Note<i></i></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p id="none">No country matches.</p>
+  </div>
+  <div class="panel about" id="about"></div>
+</main>
+<div id="gate"><span id="gate-text">Signing in to ArcGIS Online</span><button id="sign-in" type="button">Sign in to ArcGIS Online</button></div>
+<script src="https://js.arcgis.com/4.34/"></script>
+<script src="search.js"></script>
+<script>
+// GADM changes: one row per country, with the units of GADM 2.0 and GADM 4.1 at ADM1 and ADM2, the main change by
+// rule and one line on it. A row opens its country on the page of the region boundaries.
+(async () => {
+  const config = await (await fetch("config.json")).json();
+  const page = config.gadm, shared = config.shared, links = window.pageLinks(config);
+  const $ = id => document.getElementById(id);
+  const escape = text => String(text ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const flag = code => `<img class="flag" src="flags/${encodeURIComponent(code || "none")}.svg" alt="" loading="lazy" onerror="this.onerror=null;this.src='flags/none.svg'">`;
+  const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+  document.title = page.title;
+  $("title").textContent = page.title;
+  $("about").innerHTML = [page.caption, shared.sources].map(line => `<p>${escape(line)}</p>`).join("");
+  $("show-all").innerHTML = `&times;&nbsp; ${escape(shared.show_all)}`;
+  $("head-adm1").innerHTML = `ADM1 units, ${escape(page.versions)}<i></i>`;
+  $("head-adm2").innerHTML = `ADM2 units, ${escape(page.versions)}<i></i>`;
+  $("rules-text").innerHTML = `<p>${escape(page.rules_head)}</p>` + page.classes.map(([name, rule]) => `<p><b>${escape(name)}.</b> ${escape(rule)}</p>`).join("")
+    + `<p>${escape(page.rules_note)}</p>`;
+  document.addEventListener("mousedown", event => { if (!event.target.closest("#rules")) $("rules").open = false; });
+
+  require(["esri/layers/FeatureLayer", "esri/identity/OAuthInfo", "esri/identity/IdentityManager"], async (FeatureLayer, OAuthInfo, esriId) => {
+    await window.signIn(config, esriId, OAuthInfo);
+    const [found, named] = await Promise.all([
+      new FeatureLayer({ url: page.table }).queryFeatures({ where: "1=1", outFields: ["*"], returnGeometry: false, num: 2000 }),
+      new FeatureLayer({ url: config.layers.country_views }).queryFeatures({ where: "1=1", outFields: ["iso", "country"], returnGeometry: false, num: 2000 }),
+    ]);
+    const countries = new Map(named.features.map(row => [row.attributes.iso, row.attributes]));
+    const order = new Map(page.classes.map(([name], number) => [name, number]));
+    const rows = found.features.map(row => row.attributes).map(row => ({
+      iso: row.iso, country: (countries.get(row.iso) || row).country, main: row.main, note: row.note || "",
+      adm1: [Number(row.adm1_20), Number(row.adm1_41)], adm2: [Number(row.adm2_20), Number(row.adm2_41)],
+    }));
+    const state = { sort: "country", down: false, classes: new Set(), country: null };
+
+    // The units of a level in the two versions. A number that stays the same is grey, and so is a level with no units.
+    const units = ([before, after]) => {
+      if (!before && !after) return '<span class="none">–</span>';
+      const text = `${before ? whole.format(before) : "–"} → ${after ? whole.format(after) : "–"}`;
+      return before === after ? `<span class="same">${text}</span>` : `<b>${text}</b>`;
+    };
+    const keys = {
+      country: row => row.country.toLowerCase(), main: row => order.get(row.main) ?? 99, note: row => row.note.toLowerCase(),
+      adm1: row => row.adm1[1], adm2: row => row.adm2[1],
+    };
+    const shown = () => rows.filter(row => (!state.classes.size || state.classes.has(row.main)) && (!state.country || row.iso === state.country))
+      .sort((p, q) => {
+        const a = keys[state.sort](p), b = keys[state.sort](q);
+        const first = typeof a === "number" ? a - b : String(a).localeCompare(String(b));
+        return (state.down ? -first : first) || p.country.localeCompare(q.country);
+      });
+    function draw() {
+      const list = shown();
+      $("rows").innerHTML = list.map(row => `<tr tabindex="0" data-iso="${escape(row.iso)}" title="Open ${escape(row.country)} on Region boundaries">`
+        + `<td class="country">${flag(row.iso)}${escape(row.country)}</td><td class="units">${units(row.adm1)}</td><td class="units">${units(row.adm2)}</td>`
+        + `<td class="main">${escape(row.main)}</td><td class="note">${escape(row.note)}</td></tr>`).join("");
+      $("none").style.display = list.length ? "none" : "block";
+      $("count").textContent = list.length === rows.length ? `${whole.format(rows.length)} countries and territories`
+        : `${whole.format(list.length)} of ${whole.format(rows.length)} countries and territories`;
+      document.querySelectorAll("#table thead th").forEach(head => {
+        const on = head.dataset.sort === state.sort;
+        head.classList.toggle("sorted", on);
+        head.setAttribute("aria-sort", on ? (state.down ? "descending" : "ascending") : "none");
+        head.querySelector("i").textContent = on ? (state.down ? " ▼" : " ▲") : "";
+      });
+      document.querySelectorAll("#chips button").forEach(chip => chip.classList.toggle("on", state.classes.has(chip.dataset.main)));
+      $("show-all").classList.toggle("on", !!state.country);
+    }
+    // One chip per main change that a country has, with the number of countries.
+    const counts = new Map();
+    rows.forEach(row => counts.set(row.main, (counts.get(row.main) || 0) + 1));
+    $("chips").innerHTML = '<span class="head">Main change</span>' + page.classes.filter(([name]) => counts.has(name))
+      .map(([name, rule]) => `<button class="pick" type="button" data-main="${escape(name)}" title="${escape(rule)}">${escape(name)}<small>${counts.get(name)}</small></button>`).join("");
+    $("chips").addEventListener("click", event => {
+      const chip = event.target.closest("button");
+      if (!chip) return;
+      state.classes.has(chip.dataset.main) ? state.classes.delete(chip.dataset.main) : state.classes.add(chip.dataset.main);
+      draw();
+    });
+    document.querySelector("#table thead").addEventListener("click", event => {
+      const head = event.target.closest("th");
+      if (!head) return;
+      state.down = head.dataset.sort === state.sort ? !state.down : head.dataset.sort.startsWith("adm");
+      state.sort = head.dataset.sort;
+      draw();
+    });
+    // A row opens its country on the page of the region boundaries.
+    const openRow = line => { if (line) links.open("boundaries", { country: line.dataset.iso }); };
+    $("rows").addEventListener("click", event => openRow(event.target.closest("tr")));
+    $("rows").addEventListener("keydown", event => { if (event.key === "Enter") openRow(event.target.closest("tr")); });
+    $("show-all").addEventListener("click", () => { state.country = null; draw(); });
+
+    // The rows that are shown, in their order, as a CSV file.
+    $("download").addEventListener("click", () => {
+      const cell = value => (/[",\n]/.test(String(value)) ? `"${String(value).replace(/"/g, '""')}"` : String(value));
+      const lines = [["country", "iso", "adm1_gadm20", "adm1_gadm41", "adm2_gadm20", "adm2_gadm41", "main_change", "note"],
+                     ...shown().map(row => [row.country, row.iso, ...row.adm1, ...row.adm2, row.main, row.note])];
+      links.save(new Blob(["\ufeff" + lines.map(line => line.map(cell).join(",")).join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" }), "gadm_changes_by_country.csv");
+    });
+
+    // The search, which every page shares. A country keeps its row alone. A region or a unit opens on the page of
+    // the region boundaries, which has the map for it.
+    window.regionSearch({
+      host: $("search"), config, view: null, FeatureLayer, Graphic: null, countries, goTo: () => null,
+      onCountry: iso => { state.country = iso; state.classes.clear(); draw(); },
+      onRegion: (set, hierid) => links.open("boundaries", { region: { set, hierid } }),
+      onUnit: unit => links.open("boundaries", { unit: { version: unit.version, level: unit.level, unit_id: unit.unit_id } }),
+    });
+    draw();
+    window.gadmPage = { rows, state, draw, shown };   // for testing
+  });
+})();
+</script>
+</body>
+</html>

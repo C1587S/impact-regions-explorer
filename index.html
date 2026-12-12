@@ -7,112 +7,37 @@
 <link rel="stylesheet" href="https://js.arcgis.com/4.34/esri/themes/light/main.css">
 <link rel="stylesheet" href="shared.css">
 <style>
-  :root { --ink: #2b2b2b; --muted: #6e6e6e; --line: #e3e3e3; --paper: #ffffff; --back: #f3f3f1; --old: #E69F00; --new: #0072B2; }
-  * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
-  body { font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--back); font-size: 13px;
-         display: flex; flex-direction: column; }
-  header { background: var(--ink); color: #fff; display: flex; align-items: center; padding: 0 14px; height: 44px; flex: none; }
-  header h1 { font-size: 19px; font-weight: 500; margin: 0; flex: 1; }
-  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 27fr 46fr 27fr; gap: 6px; padding: 6px; }
-  section { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
-  .panel { background: var(--paper); padding: 8px 10px; min-height: 0; display: flex; flex-direction: column; }
-  .panel h2 { font-size: 14px; font-weight: 600; margin: 0 0 1px 0; }
-  .note { font-size: 12px; color: var(--muted); margin: 0 0 6px 0; }
-  /* The numbers of the country that the cards do not hold: the two sets side by side and the change. */
-  table.summary { border-collapse: collapse; width: 100%; font-size: 12px; }
-  table.summary th, table.summary td { padding: 2px 0 2px 8px; text-align: right; font-weight: 400; white-space: nowrap; }
-  table.summary thead th { color: var(--muted); border-bottom: 1px solid var(--line); }
-  table.summary tbody th { text-align: left; padding-left: 0; color: var(--muted); }
-  table.summary td { font-weight: 600; }
-  table.summary td.change { font-weight: 400; }
-  /* The details of the selected region, with the table of the popup of its layer. */
-  #feature, #feature .esri-widget { background: transparent; font-family: inherit; }
-  #feature .esri-feature, #feature .esri-feature__main-container, #feature .esri-feature-content, #feature .esri-feature__content-element { padding: 0; margin: 0; }
-  #feature td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
-  #feature p { margin: 8px 0 3px 0 !important; }
-  #details-panel { overflow-y: auto; }
-  .fade { opacity: 0; transition: opacity 0.5s ease; }
-  .fade.ready { opacity: 1; }
-
-  /* Indicators */
-  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex: none; }
+  main { grid-template-columns: 27fr 46fr 27fr; }
+  .panel { display: flex; flex-direction: column; }
+  /* Indicators: three numbers side by side, set apart by thin rules. */
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: none; }
   /* Every card has the same height, sizes and colours: a title of a few words, a number, a short line. */
-  .tile { background: var(--paper); padding: 8px 5px; text-align: center; height: 104px; overflow: hidden; display: grid;
-          grid-template-rows: 16px 34px 30px; align-items: start; }
+  .tile { padding: var(--g2) var(--g1); text-align: center; height: 100px; overflow: hidden; display: grid; grid-template-rows: 16px 34px 30px; align-items: start; }
+  .tile + .tile { border-left: 1px solid var(--rule-soft); }
   /* The short line may take two lines in a narrow window, so that nothing is cut off. */
-  .tile .top, .tile .bottom { font-size: 12px; color: var(--muted); line-height: 1.2; overflow-wrap: anywhere; }
+  .tile .top, .tile .bottom { font-size: var(--s); color: var(--muted); line-height: 1.2; overflow-wrap: anywhere; }
   .tile .top { white-space: nowrap; }
-  .tile .value { font-size: 23px; font-weight: 600; line-height: 34px; color: var(--ink); white-space: nowrap; }
-
-  /* Lists: a row that can be clicked shows a hand, an outline on hover, and a dark mark when selected. */
-  ol.rows { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; }
-  ol.rows li { padding: 6px 8px; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; cursor: pointer;
-               outline: 1px solid transparent; outline-offset: -1px; line-height: 1.3; }
-  ol.rows li:hover, ol.rows li:focus-visible { background: #f6f6f4; outline-color: var(--ink); }
-  ol.rows li.selected { border-left-color: var(--ink); background: #efefec; }
-  ol.rows .small { font-size: 12px; color: var(--muted); }
-  .old { color: var(--old); font-weight: 600; }
-  .new { color: var(--new); font-weight: 600; }
+  .tile .value { font-size: var(--xl); font-weight: 600; line-height: 34px; color: var(--ink); white-space: nowrap; }
+  #tiles + .panel { border-top: 1px solid var(--rule); }
 
   /* Charts */
   svg { display: block; width: 100%; }
-  svg text { font-family: inherit; font-size: 11px; fill: var(--ink); }
-  svg text.dim { fill: var(--muted); }
   g.pick { cursor: pointer; outline: none; }
   g.pick rect.hit { fill: transparent; }
   g.pick rect.bar { stroke: transparent; stroke-width: 1.5; }
   g.pick:hover rect.bar, g.pick:focus-visible rect.bar { stroke: var(--ink); fill-opacity: 0.82; }
   g.pick.selected rect.bar { stroke: var(--ink); stroke-width: 2.5; }
   g.pick.dimmed rect.bar { fill-opacity: 0.4; }
-  .key { display: flex; gap: 14px; justify-content: center; font-size: 12px; margin-top: 4px; }
-  .key.left { justify-content: flex-start; flex-wrap: wrap; gap: 2px 12px; }
+  .key { justify-content: center; }
+  .key.left { justify-content: flex-start; }
   /* The table of the steps, beside the bars of the effects */
-  .split { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-  table.steps { border-collapse: collapse; width: 100%; font-size: 12px; }
-  table.steps th, table.steps td { padding: 1.5px 0 1.5px 8px; text-align: right; font-weight: 400; white-space: nowrap; }
-  table.steps thead th { color: var(--muted); border-bottom: 1px solid var(--line); }
-  table.steps tbody th { text-align: left; padding-left: 0; }
-  table.steps td { font-weight: 600; }
-  table.steps td.none { color: var(--muted); font-weight: 400; }
-  .key i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; }
+  .split { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--g4); align-items: start; }
 
-  /* Map */
-  #frame { position: relative; flex: 1; min-height: 0; background: var(--paper); }
-  #map { position: absolute; inset: 0; }
-  /* The hand over what can be clicked. The map surface sets a cursor of its own, so the rule names it and its canvas. */
-  #map.hand, #map.hand .esri-view-root, #map.hand .esri-view-surface, #map.hand canvas { cursor: pointer !important; }
-  /* The map keeps a thin grey ring when it has the keyboard, in place of the blue one. */
-  #map .esri-view-surface:focus::after, #map .esri-view-surface--inset-outline:focus::after { outline: 1px solid #b9b9b4 !important; }
-  #progress { position: absolute; top: 0; left: 0; right: 0; height: 2px; overflow: hidden; opacity: 0; transition: opacity 0.4s ease;
-              pointer-events: none; z-index: 2; }
-  #progress::before { content: ""; position: absolute; top: 0; bottom: 0; width: 30%; background: #8a8a86;
-                      animation: slide 1.3s ease-in-out infinite; }
-  @keyframes slide { from { left: -30%; } to { left: 100%; } }
-  #loading { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); font-size: 11.5px; color: var(--muted); opacity: 0;
-             transition: opacity 0.4s ease; pointer-events: none; z-index: 2; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
-  .busy #progress, .busy #loading { opacity: 1; }
-  #legend { position: absolute; left: 12px; bottom: 34px; font-size: 12px; line-height: 1.5; pointer-events: none; z-index: 1;
-            text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 4px #fff, 0 0 6px #fff; }
-  #legend .head { color: var(--muted); }
-  #legend i { display: inline-block; width: 13px; height: 10px; margin-right: 7px; border: 1px solid #b9b9b4; vertical-align: -1px; }
-  #legend i.line { height: 0; border: 0; border-top: 2px solid; vertical-align: 3px; }
-  #chip { position: absolute; top: 10px; right: 10px; z-index: 2; background: var(--paper); border: 1px solid var(--ink); border-radius: 3px;
-          padding: 3px 4px 3px 9px; font-size: 12.5px; display: none; align-items: center; gap: 6px; }
+  /* The chosen region, named over the map. */
+  #legend { bottom: 34px; }
+  #chip { position: absolute; top: var(--g2); right: var(--g2); z-index: 2; background: var(--paper); border: 1px solid var(--rule); border-radius: 2px;
+          padding: 3px var(--g1) 3px var(--g2); font-size: var(--s); display: none; align-items: center; gap: 6px; }
   #chip.on { display: flex; }
-  button.clear { font: inherit; font-size: 15px; line-height: 1; border: 0; background: transparent; color: var(--ink); cursor: pointer;
-                 padding: 2px 6px; border-radius: 3px; }
-  button.clear:hover, button.clear:focus-visible { background: #e6e6e3; outline: 1px solid var(--ink); }
-  .about { flex: none; font-size: 12px; color: var(--muted); line-height: 1.35; }
-  .about p { margin: 0 0 3px 0; }
-  #gate { position: fixed; inset: 0; background: var(--back); display: none; align-items: center; justify-content: center; z-index: 10;
-          font-size: 14px; color: var(--muted); }
-  #gate.on { display: flex; }
-  #sign-in { display: none; font: inherit; font-size: 14px; color: #fff; background: var(--ink); border: 0; border-radius: 3px; padding: 9px 16px;
-             cursor: pointer; }
-  #sign-in:hover, #sign-in:focus-visible { background: #000; }
-  #gate.ask #gate-text { display: none; }
-  #gate.ask #sign-in { display: block; }
 </style>
 </head>
 <body>
@@ -194,8 +119,8 @@
   const countryCode = iso => config.same_place[iso] || iso; // and back
   // The flag of a country, by the code of the country summary. A code with no flag has a grey file.
   const flag = (code, lazy) => `<img class="flag" src="flags/${encodeURIComponent(code || "none")}.svg" alt=""${lazy ? ' loading="lazy"' : ""} onerror="this.onerror=null;this.src='flags/none.svg'">`;
-  $("clear-country").innerHTML = `&times;&nbsp; ${escape(config.boundaries.show_all)}`;
-  $("empty").textContent = config.boundaries.empty;
+  $("clear-country").innerHTML = `&times;&nbsp; ${escape(config.shared.show_all)}`;
+  $("empty").textContent = config.shared.empty.region;
   document.title = config.title;
   $("title").textContent = config.title;
   $("key-old").textContent = config.names[0];
@@ -381,11 +306,11 @@
     const three = new Intl.NumberFormat("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
     const signed = (value, format) => (value > 0 ? "+" : value < 0 ? "\u2212" : "") + format.format(Math.abs(value));
     function summary() {
-      const row = state.country ? countries.get(state.country) : config.boundaries.world;
+      const row = state.country ? countries.get(state.country) : config.shared.world;
       $("place").innerHTML = (state.country ? flag(state.country) : "") + escape(row.country);
       const line = (label, before, after, format, title) => `<tr title="${escape(title)}"><th scope="row">${escape(label)}</th><td>${format.format(before)}</td>`
         + `<td>${format.format(after)}</td><td class="change">${signed(after - before, format)}</td></tr>`;
-      const versions = `${config.boundaries.names.old} and ${config.boundaries.names.new}`;
+      const versions = `${config.shared.names.old} and ${config.shared.names.new}`;
       const median = row.pop_med_2017 > 0 ? `${signed(100 * (row.pop_med_2024 - row.pop_med_2017) / row.pop_med_2017, one)}%` : "";
       $("summary").innerHTML = "<thead><tr><th></th><th>2017</th><th>2024</th><th>Change</th></tr></thead><tbody>"
         + line("ADM1 units", row.adm1_gadm20, row.adm1_gadm41, whole, versions) + line("ADM2 units", row.adm2_gadm20, row.adm2_gadm41, whole, versions)

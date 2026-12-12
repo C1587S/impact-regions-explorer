@@ -1,33 +1,188 @@
-/* What every page shares: the flag of a country, the search of the header with its results, and the way back
-   from one country to all of them. */
+/* What every page shares: the type, the spacing, the colours, the header with its search, the panels, the tables,
+   the list of layers, the tabs, the buttons, the flag of a country, the map frame and the handle of the swipe.
+
+   Type: one family and five sizes, 11, 12, 13, 16 and 24 px. Spacing: steps of 4 px. Parts of a page are set apart
+   by thin grey rules, not by boxes. Numbers are set in figures of one width, so that columns line up.
+   Colours: the primary colours of the brand for the page, and the colours of the maps for the data. */
+
+:root {
+  --font: "Gotham Narrow", "Gotham Narrow SSm A", "Gotham", "Gotham SSm A", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --xs: 11px; --s: 12px; --m: 13px; --l: 16px; --xl: 24px;
+  --g1: 4px; --g2: 8px; --g3: 12px; --g4: 16px;
+  --ink: #1f1f1f; --muted: #666666; --faint: #9a9a9a; --rule: #d9d9d9; --rule-soft: #ececec; --paper: #ffffff; --hover: #f4f4f4;
+  --navy: #163259; --maroon: #800000;
+  --old: #DE7C00; --new: #0072B2; --line: var(--rule-soft); --back: var(--paper);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font-family: var(--font); color: var(--ink); background: var(--paper); font-size: var(--m); line-height: 1.35;
+       display: flex; flex-direction: column; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; }
+
+/* The header: the title, then the search and the way back to all countries, over a thin rule. */
+header { position: relative; z-index: 5; background: var(--paper); color: var(--ink); display: flex; align-items: center; gap: var(--g2);
+         padding: 0 var(--g3); height: 44px; flex: none; border-bottom: 1px solid var(--rule); }
+header h1 { font-size: var(--l); font-weight: 600; margin: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            letter-spacing: -0.005em; }
+
+/* The parts of a page: columns set apart by a rule, and panels set apart by a rule. */
+main { flex: 1; min-height: 0; display: grid; gap: 0; }
+section { display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; }
+section + section { border-left: 1px solid var(--rule); }
+.panel { background: var(--paper); padding: var(--g2) var(--g3); min-height: 0; border-top: 1px solid var(--rule); }
+section > .panel:first-child, section > #resize + .panel { border-top: 0; }
+.panel h2, h2.place { font-size: var(--m); font-weight: 600; margin: 0 0 2px 0; line-height: 1.3; }
+.note { font-size: var(--s); color: var(--muted); margin: 0 0 var(--g1) 0; line-height: 1.3; }
+p.label { margin: var(--g2) 0 var(--g1) 0; color: var(--muted); font-size: var(--xs); }
+.about { flex: none; font-size: var(--s); color: var(--muted); line-height: 1.35; }
+.about p { margin: 0 0 2px 0; }
+.fade { opacity: 0; transition: opacity 0.5s ease; }
+.fade.ready { opacity: 1; }
+.old { color: var(--old); font-weight: 600; }
+.new { color: var(--new); font-weight: 600; }
+
+/* A table of numbers: labels at the left in grey, numbers at the right, a rule under the head. */
+table.summary, table.steps { border-collapse: collapse; width: 100%; font-size: var(--s); }
+table.summary th, table.summary td, table.steps th, table.steps td { padding: 2px 0 2px var(--g2); text-align: right; font-weight: 400; white-space: nowrap; }
+table.summary thead th, table.steps thead th { color: var(--muted); border-bottom: 1px solid var(--rule); }
+table.summary tbody th { text-align: left; padding-left: 0; color: var(--muted); white-space: normal; }
+table.steps tbody th { text-align: left; padding-left: 0; }
+table.summary td, table.steps td { font-weight: 600; }
+table.summary td.change { font-weight: 400; }
+table.steps td.none { color: var(--muted); font-weight: 400; }
+table.summary tr.one td { text-align: right; }
+table.summary tr.rule th, table.summary tr.rule td { border-top: 1px solid var(--rule-soft); }
 
 /* The flag of a country: a small circle with a thin grey ring. */
-img.flag { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #cfcfca; object-fit: cover; flex: none; vertical-align: -4px;
+img.flag { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--rule); object-fit: cover; flex: none; vertical-align: -4px;
            margin-right: 6px; background: #d9d9d9; }
-header img.flag { border-color: #8a8a86; }
-
-/* The header: the title, then the search and the way back to all countries. */
-header { position: relative; z-index: 5; }
-header h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* The search: one box, and its results in groups under it. */
-.search { position: relative; width: 290px; flex: none; }
-.search input { width: 100%; font: inherit; font-size: 13px; color: #fff; background: #3a3a3a; border: 1px solid #5a5a5a; border-radius: 3px;
-                padding: 5px 8px; outline: none; }
-.search input::placeholder { color: #b5b5b0; }
-.search input:hover, .search input:focus { border-color: #ffffff; }
-.search .results { display: none; position: absolute; top: 34px; right: 0; width: 340px; max-height: 70vh; overflow-y: auto; background: #ffffff;
-                   color: #2b2b2b; border: 1px solid #c9c9c4; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14); padding: 3px 0; font-size: 13px; }
+.search { position: relative; width: 280px; flex: none; }
+.search input { width: 100%; font-size: var(--m); color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 2px;
+                padding: 5px var(--g2); outline: none; }
+.search input::placeholder { color: var(--faint); }
+.search input:hover { border-color: var(--faint); }
+.search input:focus { border-color: var(--navy); }
+.search .results { display: none; position: absolute; top: 34px; right: 0; width: 340px; max-height: 70vh; overflow-y: auto; background: var(--paper);
+                   color: var(--ink); border: 1px solid var(--rule); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); padding: var(--g1) 0; font-size: var(--m); }
 .search .results.on { display: block; }
-.search .results h3 { font-size: 11px; font-weight: 400; color: #6e6e6e; text-transform: uppercase; letter-spacing: 0.06em; margin: 0; padding: 6px 10px 2px 10px; }
-.search .results .hit { display: flex; align-items: center; padding: 4px 10px; cursor: pointer; line-height: 1.25; outline: 1px solid transparent; outline-offset: -1px;
-                        overflow-wrap: anywhere; }
-.search .results .hit:hover, .search .results .hit.active { background: #f1f1ee; outline-color: #2b2b2b; }
-.search .results .hit small { display: block; font-size: 11.5px; color: #6e6e6e; }
-.search .results .none { padding: 6px 10px; margin: 0; font-size: 12px; color: #6e6e6e; }
+.search .results h3 { font-size: var(--xs); font-weight: 400; color: var(--muted); margin: 0; padding: 6px var(--g3) 2px var(--g3); }
+.search .results h3:not(:first-child) { border-top: 1px solid var(--rule-soft); margin-top: var(--g1); }
+.search .results .hit { display: flex; align-items: center; padding: var(--g1) var(--g3); cursor: pointer; line-height: 1.25; overflow-wrap: anywhere; }
+.search .results .hit:hover, .search .results .hit.active { background: var(--hover); box-shadow: inset 2px 0 0 var(--maroon); }
+.search .results .hit small { display: block; font-size: var(--xs); color: var(--muted); }
+.search .results .none { padding: 6px var(--g3); margin: 0; font-size: var(--s); color: var(--muted); }
 
+/* Buttons: a thin grey border, and navy when on. */
+button.show-all, button.pick, button.plain, a.plain { font-size: var(--s); line-height: 1.2; color: var(--ink); background: var(--paper); border: 1px solid var(--rule);
+                border-radius: 2px; padding: var(--g1) var(--g2); cursor: pointer; white-space: nowrap; flex: none; text-decoration: none; }
+button.show-all:hover, button.pick:hover, button.plain:hover, a.plain:hover,
+button.show-all:focus-visible, button.pick:focus-visible, button.plain:focus-visible { border-color: var(--navy); color: var(--navy); outline: none; }
+button.pick.on { background: var(--navy); color: #fff; border-color: var(--navy); }
 /* The way back from one country to all of them, beside the search. */
-button.show-all { display: none; font: inherit; font-size: 12.5px; line-height: 1; color: #fff; background: transparent; border: 1px solid #8a8a86;
-                  border-radius: 3px; padding: 5px 9px 5px 7px; margin-left: 8px; cursor: pointer; white-space: nowrap; flex: none; }
+button.show-all { display: none; }
 button.show-all.on { display: block; }
-button.show-all:hover, button.show-all:focus-visible { background: #fff; color: #2b2b2b; outline: none; }
+button.clear { font-size: 15px; line-height: 1; border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 1px 5px; border-radius: 2px; }
+button.clear:hover, button.clear:focus-visible { background: var(--hover); color: var(--ink); outline: none; }
+input[type="checkbox"] { accent-color: var(--navy); }
+
+/* The tabs of a page with more than one view: words on a rule, the open one with a maroon mark. */
+nav.tabs { display: flex; gap: var(--g4); padding: 0 var(--g3); border-bottom: 1px solid var(--rule); flex: none; overflow-x: auto; }
+nav.tabs:empty { display: none; }
+nav.tabs button { font-size: var(--m); color: var(--muted); background: transparent; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
+                  padding: 7px 0 5px 0; cursor: pointer; white-space: nowrap; }
+nav.tabs button:hover, nav.tabs button:focus-visible { color: var(--ink); outline: none; }
+nav.tabs button.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--maroon); }
+
+/* The list of layers: one row per layer, with a tick box, a short sample of its symbol and its name. */
+.rows { display: flex; flex-direction: column; }
+label.row, label.swipe { display: flex; align-items: center; gap: 6px; min-height: 22px; font-size: var(--s); cursor: pointer; line-height: 1.25; }
+label.row:hover span, label.swipe:hover { color: var(--navy); }
+label.row input, label.swipe input { margin: 0; width: 13px; height: 13px; cursor: pointer; flex: none; }
+label.row svg { flex: none; }
+label.row span { overflow-wrap: anywhere; }
+/* A layer that the map does not draw at its scale has a grey name. */
+label.row.out span { color: var(--faint); }
+details.admin, label.swipe, .legend { margin-top: var(--g1); border-top: 1px solid var(--rule-soft); padding-top: var(--g1); }
+details.admin summary { height: 22px; line-height: 22px; font-size: var(--s); cursor: pointer; white-space: nowrap; }
+details.admin summary:hover { color: var(--navy); }
+details.admin summary small { color: var(--muted); font-size: var(--xs); margin-left: var(--g1); }
+/* The classes of the map: a small square of each colour and its label. */
+.legend:empty { display: none; }
+.legend .head { font-size: var(--xs); color: var(--muted); margin: 0 0 2px 0; }
+.legend .entry { display: flex; align-items: center; gap: 6px; font-size: var(--s); min-height: 18px; line-height: 1.2; }
+.legend .entry i { display: inline-block; width: 13px; height: 10px; border: 1px solid rgba(0, 0, 0, 0.18); flex: none; }
+
+/* Lists: a row that can be clicked shows a hand and a tint on hover, and a maroon mark when selected. */
+ol.rows { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; }
+ol.rows li { padding: 5px var(--g2); border-bottom: 1px solid var(--rule-soft); box-shadow: inset 0 0 0 transparent; cursor: pointer; line-height: 1.3; outline: none; }
+ol.rows li:hover, ol.rows li:focus-visible { background: var(--hover); }
+ol.rows li.selected { background: var(--hover); box-shadow: inset 2px 0 0 var(--maroon); }
+ol.rows .small { font-size: var(--s); color: var(--muted); }
+
+/* Charts */
+svg text { font-family: inherit; font-size: var(--xs); fill: var(--ink); }
+svg text.dim { fill: var(--muted); }
+.key { display: flex; flex-wrap: wrap; gap: var(--g1) var(--g3); font-size: var(--s); margin-top: var(--g1); }
+.key i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; }
+
+/* The details of a chosen region, unit or country, with the table of the popup of its layer. */
+#details-panel { overflow-y: auto; }
+#feature, #feature .esri-widget { background: transparent; font-family: inherit; color: var(--ink); }
+#feature .esri-feature, #feature .esri-feature__main-container, #feature .esri-feature-content, #feature .esri-feature__content-element { padding: 0; margin: 0; }
+#feature .esri-feature__content-node { margin: 0; }
+#feature div { font-family: inherit !important; }
+#feature table { table-layout: auto; width: 100% !important; }
+#feature td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+#feature td:first-child { padding-right: var(--g2) !important; }
+#feature p { margin: var(--g2) 0 var(--g1) 0 !important; }
+
+/* The map, with a thin line that runs over it while it loads. */
+#frame { position: relative; flex: 1; min-height: 0; background: var(--paper); }
+#map { position: absolute; inset: 0; }
+#map .esri-view-surface:focus::after, #map .esri-view-surface--inset-outline:focus::after { outline: 1px solid var(--rule) !important; }
+/* The hand over what can be clicked. The map surface sets a cursor of its own, so the rule names it and its canvas. */
+#map.hand, #map.hand .esri-view-root, #map.hand .esri-view-surface, #map.hand canvas { cursor: pointer !important; }
+#map .esri-ui .esri-widget, #map .esri-attribution { font-family: var(--font); }
+#map .esri-zoom { box-shadow: none; border: 1px solid var(--rule); }
+#progress { position: absolute; top: 0; left: 0; right: 0; height: 2px; overflow: hidden; opacity: 0; transition: opacity 0.4s ease;
+            pointer-events: none; z-index: 2; }
+#progress::before { content: ""; position: absolute; top: 0; bottom: 0; width: 30%; background: var(--faint); animation: slide 1.3s ease-in-out infinite; }
+@keyframes slide { from { left: -30%; } to { left: 100%; } }
+#loading { position: absolute; top: var(--g2); left: 50%; transform: translateX(-50%); font-size: var(--xs); color: var(--muted); opacity: 0;
+           transition: opacity 0.4s ease; pointer-events: none; z-index: 2; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+.busy #progress, .busy #loading { opacity: 1; }
+/* A legend drawn on the map, with a white halo and no box. */
+#legend { position: absolute; left: var(--g3); bottom: 30px; font-size: var(--s); line-height: 1.5; pointer-events: none; z-index: 1;
+          text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 4px #fff, 0 0 6px #fff; }
+#legend .head { color: var(--muted); }
+#legend i { display: inline-block; width: 13px; height: 10px; margin-right: 7px; border: 1px solid rgba(0, 0, 0, 0.18); vertical-align: -1px; }
+#legend i.line { height: 0; border: 0; border-top: 2px solid; vertical-align: 3px; }
+
+/* The swipe: a line 1 px wide and a slim grip, 6 by 24 px, with a small chevron at each side. */
+#map .esri-swipe__divider { width: 1px !important; border: 0 !important; background: #4d4d4d !important; margin-left: 0 !important; }
+#map .esri-swipe__handle { width: 22px !important; height: 28px !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='28' viewBox='0 0 22 28'%3E%3Crect x='7.5' y='1.5' width='7' height='25' rx='3.5' fill='%234d4d4d' stroke='%23ffffff'/%3E%3Cpath d='M5 11.5 2.5 14 5 16.5M17 11.5 19.5 14 17 16.5' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M5 11.5 2.5 14 5 16.5M17 11.5 19.5 14 17 16.5' fill='none' stroke='%234d4d4d' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 22px 28px no-repeat !important; }
+#map .esri-swipe__handle-icon, #map .esri-swipe__handle calcite-icon, #map .esri-swipe__handle > * { display: none !important; }
+
+/* The sign-in, over the page until it is done. */
+#gate { position: fixed; inset: 0; background: var(--paper); display: none; align-items: center; justify-content: center; z-index: 10;
+        font-size: var(--m); color: var(--muted); }
+#gate.on { display: flex; }
+#sign-in { display: none; font-size: var(--m); color: #fff; background: var(--navy); border: 0; border-radius: 2px; padding: var(--g2) var(--g4); cursor: pointer; }
+#sign-in:hover, #sign-in:focus-visible { background: #0e2240; }
+#gate.ask #gate-text { display: none; }
+#gate.ask #sign-in { display: block; }
+
+/* A small (i) that opens a note. */
+details.info { position: relative; display: inline-block; }
+details.info summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px;
+                       border: 1px solid var(--faint); border-radius: 50%; font-size: 10px; font-style: italic; font-family: Georgia, serif; color: var(--muted); }
+details.info summary::-webkit-details-marker { display: none; }
+details.info summary:hover, details.info[open] summary { border-color: var(--navy); color: var(--navy); }
+details.info .note-box { position: absolute; z-index: 6; top: 20px; right: 0; width: 420px; max-width: 80vw; background: var(--paper); border: 1px solid var(--rule);
+                         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); padding: var(--g2) var(--g3); font-size: var(--s); font-weight: 400; color: var(--ink);
+                         text-align: left; white-space: normal; line-height: 1.4; }
+details.info .note-box p { margin: 0 0 var(--g1) 0; }
+details.info .note-box b { font-weight: 600; }
