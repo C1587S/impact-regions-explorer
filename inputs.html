@@ -56,8 +56,11 @@
   .controls { flex: none; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 6px 10px; }
   .controls select { color: var(--ink); background: #fff; border: 1px solid #b9b9b4; max-width: 250px; }
   .group { display: flex; align-items: center; gap: 4px; }
+  /* A button keeps its words on one line. In a narrow window a row of buttons goes to the next line as a whole. */
   button.pick { font: inherit; font-size: 12px; color: var(--ink); background: #fff; border: 1px solid #b9b9b4; border-radius: 3px; padding: 3px 8px;
-                cursor: pointer; }
+                cursor: pointer; white-space: nowrap; }
+  .group { flex-wrap: wrap; }
+  .group .note { white-space: nowrap; }
   button.pick:hover, button.pick:focus-visible { border-color: var(--ink); background: #f6f6f4; }
   button.pick.on { background: var(--ink); color: #fff; border-color: var(--ink); }
   button.pick i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
