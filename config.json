@@ -1,4 +1,55 @@
 {
+ "boundaries": {
+  "web_map": "6a0b8293705049bda0c955f03b80039e",
+  "title": "Region boundaries: 2017 vs 2024 regions",
+  "caption": "Coincident lines mark boundaries common to both sets. Left of the divider: 2017 regions. Right: 2024 regions. Administrative units are optional layers: level 2 from 1:20,000,000 in, level 3 from 1:4,000,000 in.",
+  "list": [
+   "gborders",
+   "g2024",
+   "g2017"
+  ],
+  "admin": {
+   "label": "Administrative units",
+   "layers": [
+    "ga41_1",
+    "ga41_2",
+    "ga41_3",
+    "ga20_1",
+    "ga20_2",
+    "ga20_3"
+   ]
+  },
+  "sets": {
+   "old": {
+    "group": "g2017",
+    "name": "2017 regions",
+    "color": "#E69F00",
+    "finder": "find2017"
+   },
+   "new": {
+    "group": "g2024",
+    "name": "2024 regions",
+    "color": "#0072B2",
+    "finder": "find2024"
+   }
+  },
+  "swipe": {
+   "leading": [
+    "ga20_3",
+    "ga20_2",
+    "ga20_1",
+    "g2017"
+   ],
+   "trailing": [
+    "ga41_3",
+    "ga41_2",
+    "ga41_1",
+    "g2024"
+   ]
+  },
+  "empty": "Click a region",
+  "sources": "Sources: CIL; GADM 2.0, 4.1; LandScan 2011, Global 2024 (ORNL); WorldClim 1.4, 2.1."
+ },
  "portal": "https://uchicago.maps.arcgis.com",
  "client_id": "vY2YGdTXaJg4CXmM",
  "web_map": "bf6cd69ebfb3454989b128b941ea0ff9",

@@ -10,7 +10,8 @@ The page is written with the ArcGIS Maps SDK for JavaScript. This repository hol
 | --- | --- |
 | `index.html` | The Country explorer |
 | `inputs.html` | The page "Effect of each input": the regions at each step from the 2017 to the 2024 regions |
-| `effects.js` | The table of the steps and the bars of the effects, which the two pages share |
+| `boundaries.html` | The page "Region boundaries": the two sets of regions with a swipe, the country borders, the admin units and the details of a clicked region |
+| `effects.js` | The table of the steps and the bars of the effects, which two pages share |
 | `config.json` | The items the page reads, the OAuth Client ID, and the names, colours and classes it shows |
 | `oauth-callback.html` | The page the sign-in window returns to when the page is shown inside another page |
 
